@@ -8,10 +8,19 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Provider-agnostic AI abstractions (IChatClient, middleware pipeline, structured output). -->
+    <!-- Provider-agnostic AI abstractions (IChatClient, middleware pipeline, function calling, structured output). -->
     <PackageReference Include="Microsoft.Extensions.AI" Version="10.*" />
     <!-- Ollama implementation of IChatClient / IEmbeddingGenerator. Replaces the deprecated Microsoft.Extensions.AI.Ollama. -->
     <PackageReference Include="OllamaSharp" Version="5.*" />
+    <!-- Data access: SQL Server + Dapper. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.*" />
+    <PackageReference Include="Dapper" Version="2.*" />
+    <!-- Validates the login token on every request. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Database\Schema.sql" />
   </ItemGroup>
 
 </Project>

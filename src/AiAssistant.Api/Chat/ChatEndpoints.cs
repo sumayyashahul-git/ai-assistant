@@ -3,6 +3,8 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AiAssistant.Api.Configuration;
+using AiAssistant.Api.Identity;
+using AiAssistant.Api.Tickets;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -16,7 +18,7 @@ public static class ChatEndpoints
 
     public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/chat").WithTags("Chat");
+        var group = app.MapGroup("/api/chat").WithTags("Chat").RequireAuthorization();
 
         group.MapPost("/", Ask);
         group.MapPost("/stream", AskStreaming);
@@ -31,6 +33,8 @@ public static class ChatEndpoints
         AskRequest request,
         IChatClient chatClient,
         ConversationStore store,
+        CurrentUser user,
+        TicketTools tools,
         IOptions<AssistantSettings> settings,
         CancellationToken cancellationToken)
     {
@@ -39,14 +43,15 @@ public static class ChatEndpoints
             return problem;
         }
 
-        var conversation = store.GetOrCreate(request.ConversationId);
+        var conversation = store.GetOrCreate(request.ConversationId, user.UserName, user.DescribeForPrompt());
         var userMessage = new ChatMessage(ChatRole.User, request.Message);
         var prompt = conversation.BuildPrompt(userMessage);
 
         var stopwatch = Stopwatch.StartNew();
-        var response = await chatClient.GetResponseAsync(prompt, CreateOptions(settings.Value), cancellationToken);
+        var response = await chatClient.GetResponseAsync(prompt, CreateOptions(settings.Value, tools), cancellationToken);
         stopwatch.Stop();
 
+        // response.Messages includes any tool calls and tool results, so the model remembers what it looked up.
         conversation.Commit(userMessage, response.Messages);
 
         return TypedResults.Ok(new AskResponse(
@@ -59,13 +64,16 @@ public static class ChatEndpoints
     }
 
     /// <summary>
-    /// Streams tokens as Server-Sent Events as the model produces them (what ChatGPT-style UIs do).
-    /// Events: "token" {text} ... then "done" {conversationId, inputTokens, outputTokens}.
+    /// Streams the answer as Server-Sent Events.
+    /// Events: "tool" {name, arguments} when the model calls a C# tool, "token" {text} for each piece of the answer,
+    /// then "done" {conversationId, inputTokens, outputTokens}.
     /// </summary>
     private static IResult AskStreaming(
         AskRequest request,
         IChatClient chatClient,
         ConversationStore store,
+        CurrentUser user,
+        TicketTools tools,
         IOptions<AssistantSettings> settings,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -75,11 +83,11 @@ public static class ChatEndpoints
             return problem;
         }
 
-        var conversation = store.GetOrCreate(request.ConversationId);
+        var conversation = store.GetOrCreate(request.ConversationId, user.UserName, user.DescribeForPrompt());
         httpContext.Response.Headers["X-Conversation-Id"] = conversation.Id.ToString();
 
         return TypedResults.ServerSentEvents(
-            StreamEvents(chatClient, conversation, request.Message, CreateOptions(settings.Value), cancellationToken));
+            StreamEvents(chatClient, conversation, request.Message, CreateOptions(settings.Value, tools), cancellationToken));
     }
 
     private static async IAsyncEnumerable<SseItem<string>> StreamEvents(
@@ -96,6 +104,14 @@ public static class ChatEndpoints
         await foreach (var update in chatClient.GetStreamingResponseAsync(prompt, options, cancellationToken))
         {
             updates.Add(update);
+
+            // Show which tools the model decided to call — useful for learning and for debugging.
+            foreach (var call in update.Contents.OfType<FunctionCallContent>())
+            {
+                yield return new SseItem<string>(
+                    JsonSerializer.Serialize(new { name = call.Name, arguments = call.Arguments }, Json), "tool");
+            }
+
             if (!string.IsNullOrEmpty(update.Text))
             {
                 yield return new SseItem<string>(JsonSerializer.Serialize(new { text = update.Text }, Json), "token");
@@ -117,9 +133,9 @@ public static class ChatEndpoints
             "done");
     }
 
-    private static Results<Ok<ConversationHistory>, NotFound> GetHistory(Guid id, ConversationStore store)
+    private static Results<Ok<ConversationHistory>, NotFound> GetHistory(Guid id, ConversationStore store, CurrentUser user)
     {
-        if (!store.TryGet(id, out var conversation))
+        if (!store.TryGet(id, user.UserName, out var conversation))
         {
             return TypedResults.NotFound();
         }
@@ -132,13 +148,14 @@ public static class ChatEndpoints
         return TypedResults.Ok(new ConversationHistory(id, messages));
     }
 
-    private static Results<NoContent, NotFound> Delete(Guid id, ConversationStore store) =>
-        store.Remove(id) ? TypedResults.NoContent() : TypedResults.NotFound();
+    private static Results<NoContent, NotFound> Delete(Guid id, ConversationStore store, CurrentUser user) =>
+        store.Remove(id, user.UserName) ? TypedResults.NoContent() : TypedResults.NotFound();
 
-    private static ChatOptions CreateOptions(AssistantSettings settings) => new()
+    private static ChatOptions CreateOptions(AssistantSettings settings, TicketTools tools) => new()
     {
         Temperature = settings.Temperature,
-        MaxOutputTokens = settings.MaxOutputTokens
+        MaxOutputTokens = settings.MaxOutputTokens,
+        Tools = tools.AsAITools()
     };
 
     private static ValidationProblem? Validate(AskRequest request)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using AiAssistant.Api.Tickets;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.AI;
 
@@ -10,16 +11,11 @@ namespace AiAssistant.Api.Extraction;
 /// </summary>
 public static class ExtractionEndpoints
 {
-    private static readonly HashSet<string> Categories =
-        new(["Bug", "FeatureRequest", "Question", "AccessRequest", "Other"], StringComparer.OrdinalIgnoreCase);
-
-    private static readonly HashSet<string> Priorities =
-        new(["Low", "Medium", "High", "Critical"], StringComparer.OrdinalIgnoreCase);
-
     public static IEndpointRouteBuilder MapExtractionEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGroup("/api/extract").WithTags("Extraction")
-            .MapPost("/ticket", ExtractTicket);
+            .MapPost("/ticket", ExtractTicket)
+            .RequireAuthorization();
 
         return app;
     }
@@ -62,8 +58,8 @@ public static class ExtractionEndpoints
         }
 
         // Small models sometimes ignore the allowed values, so normalise rather than pass junk downstream.
-        if (!Categories.Contains(ticket.Category)) ticket.Category = "Other";
-        if (!Priorities.Contains(ticket.Priority)) ticket.Priority = "Medium";
+        ticket.Category = TicketRules.NormalizeCategory(ticket.Category);
+        ticket.Priority = TicketRules.NormalizePriority(ticket.Priority);
 
         return TypedResults.Ok(ticket);
     }
@@ -76,7 +72,7 @@ public sealed class TicketSummary
     [Description("Short title, at most 10 words.")]
     public string Title { get; set; } = "";
 
-    [Description("Exactly one of: Bug, FeatureRequest, Question, AccessRequest, Other.")]
+    [Description("Exactly one of: Network (Wi-Fi, VPN, internet), Hardware (laptop, printer, devices), Software (applications, errors), AccountAccess (login, passwords, permissions), Other.")]
     public string Category { get; set; } = "";
 
     [Description("Exactly one of: Low, Medium, High, Critical.")]

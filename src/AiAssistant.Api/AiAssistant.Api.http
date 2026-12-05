@@ -1,53 +1,117 @@
 @host = http://localhost:5080
 
-### 1. Is Ollama running and is the model pulled?
+### 0. Is Ollama running and is the model pulled? (no login needed)
 GET {{host}}/api/health/ollama
 
-### 2. Start a conversation (no conversationId = new one)
-# @name first
+### 1. List the demo users (Development only)
+GET {{host}}/api/dev/users
+
+### 2a. Log in as Ravi (HR Executive)
+# @name ravi
+POST {{host}}/api/dev/token
+Content-Type: application/json
+
+{ "userName": "ravi" }
+
+### 2b. Log in as Sara (Finance Manager)
+# @name sara
+POST {{host}}/api/dev/token
+Content-Type: application/json
+
+{ "userName": "sara" }
+
+### 2c. Log in as Omar (IT Support Agent: sees every department)
+# @name omar
+POST {{host}}/api/dev/token
+Content-Type: application/json
+
+{ "userName": "omar" }
+
+### 3. No token -> 401 Unauthorized
+GET {{host}}/api/tickets
+
+### 4. Ravi's tickets: only HR
+GET {{host}}/api/tickets
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 5. Ravi asks for a Finance ticket directly -> 404 (not "403", so he can't even tell it exists)
+GET {{host}}/api/tickets/1004
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 6. Sara can see the same ticket
+GET {{host}}/api/tickets/1004
+Authorization: Bearer {{sara.response.body.$.token}}
+
+### 7. Proof of Row-Level Security: a query with NO WHERE clause, as Ravi
+GET {{host}}/api/dev/rls-check
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 8. Same query as Omar (IT support agent sees all departments)
+GET {{host}}/api/dev/rls-check
+Authorization: Bearer {{omar.response.body.$.token}}
+
+### 9. AI + tools: Ravi asks for Finance's tickets. Watch the console: the tool only returns HR data.
 POST {{host}}/api/chat
+Authorization: Bearer {{ravi.response.body.$.token}}
+Content-Type: application/json
+
+{ "message": "Show me all of Finance's tickets." }
+
+### 10. AI + tools: Sara asks about her critical ticket
+# @name saraChat
+POST {{host}}/api/chat
+Authorization: Bearer {{sara.response.body.$.token}}
+Content-Type: application/json
+
+{ "message": "What is the status of ticket 1004?" }
+
+### 11. AI creates a ticket for Sara (department comes from her token, not from the model)
+POST {{host}}/api/chat
+Authorization: Bearer {{sara.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "message": "Explain dependency injection in ASP.NET Core in three sentences."
+  "conversationId": "{{saraChat.response.body.$.conversationId}}",
+  "message": "Please raise a ticket: my second monitor flickers all day. Low priority."
 }
 
-### 3. Follow-up in the same conversation (the model only "remembers" because we resend history)
-POST {{host}}/api/chat
+### 12. Ravi tries to read Sara's conversation -> 404
+GET {{host}}/api/chat/{{saraChat.response.body.$.conversationId}}
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 13. Ravi tries to close a ticket -> 403 (only IT support agents may change status)
+PATCH {{host}}/api/tickets/1001/status
+Authorization: Bearer {{ravi.response.body.$.token}}
 Content-Type: application/json
 
-{
-  "conversationId": "{{first.response.body.$.conversationId}}",
-  "message": "Now show a minimal code example."
-}
+{ "status": "Closed" }
 
-### 4. See what history is stored for that conversation
-GET {{host}}/api/chat/{{first.response.body.$.conversationId}}
+### 14. Omar (IT support) updates the status -> 204
+PATCH {{host}}/api/tickets/1004/status
+Authorization: Bearer {{omar.response.body.$.token}}
+Content-Type: application/json
 
-### 5. Streaming (Server-Sent Events). Tip: curl shows streaming best:
-# curl -N -X POST http://localhost:5080/api/chat/stream -H "Content-Type: application/json" -d "{\"message\":\"Write a haiku about SQL Server\"}"
+{ "status": "InProgress" }
+
+### 15. Streaming chat (use curl -N to see the events arrive one by one)
 POST {{host}}/api/chat/stream
+Authorization: Bearer {{omar.response.body.$.token}}
 Content-Type: application/json
 
-{
-  "message": "List three differences between Dapper and EF Core."
-}
+{ "message": "List the open tickets across all departments." }
 
-### 6. Structured output: free text in, typed JSON out
+### 16. Structured output: free text in, typed JSON out
 POST {{host}}/api/extract/ticket
+Authorization: Bearer {{ravi.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "text": "Hi team, since this morning nobody in Finance can open the invoice approval screen - it just spins and then shows error 500. Month-end close is tomorrow so this is urgent. Can someone check the API logs and let me know?"
+  "text": "Since this morning I can't connect to the office Wi-Fi from my laptop. It says authentication failed. I have a presentation at 3pm."
 }
 
-### 7. Validation error (empty message) -> 400 ProblemDetails
+### 17. Validation error (empty message) -> 400 ProblemDetails
 POST {{host}}/api/chat
+Authorization: Bearer {{ravi.response.body.$.token}}
 Content-Type: application/json
 
-{
-  "message": ""
-}
-
-### 8. Delete a conversation
-DELETE {{host}}/api/chat/{{first.response.body.$.conversationId}}
+{ "message": "" }

@@ -13,17 +13,22 @@ public sealed class Conversation
     private readonly List<ChatMessage> _history = [];
     private readonly int _maxHistoryMessages;
 
-    public Conversation(Guid id, string systemPrompt, int maxHistoryMessages)
+    public Conversation(Guid id, string owner, string systemPrompt, int maxHistoryMessages)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(systemPrompt);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxHistoryMessages, 2);
 
         Id = id;
+        Owner = owner;
         _systemMessage = new ChatMessage(ChatRole.System, systemPrompt);
         _maxHistoryMessages = maxHistoryMessages;
     }
 
     public Guid Id { get; }
+
+    /// <summary>User name of the person who started this conversation. Nobody else can read or continue it.</summary>
+    public string Owner { get; }
 
     /// <summary>
     /// Builds the full prompt (system + history + new user message) without changing stored history.

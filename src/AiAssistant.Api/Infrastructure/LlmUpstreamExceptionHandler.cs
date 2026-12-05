@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 
 namespace AiAssistant.Api.Infrastructure;
 
 /// <summary>
-/// Treats the model server like any other upstream dependency: if it is down, return 503;
+/// Treats the model server and the database like any other upstream dependency: if it is down, return 503;
 /// if it is too slow, return 504. Clients get a clear ProblemDetails body instead of a bare 500.
 /// </summary>
 internal sealed class LlmUpstreamExceptionHandler(
@@ -20,6 +21,8 @@ internal sealed class LlmUpstreamExceptionHandler(
         {
             HttpRequestException =>
                 (StatusCodes.Status503ServiceUnavailable, "The model server (Ollama) is not reachable."),
+            SqlException =>
+                (StatusCodes.Status503ServiceUnavailable, "The database is not reachable."),
             TaskCanceledException when !httpContext.RequestAborted.IsCancellationRequested =>
                 (StatusCodes.Status504GatewayTimeout, "The model took too long to respond."),
             _ => null
@@ -30,7 +33,7 @@ internal sealed class LlmUpstreamExceptionHandler(
             return false;
         }
 
-        logger.LogWarning(exception, "LLM upstream failure: {Title}", error.Title);
+        logger.LogWarning(exception, "Upstream failure: {Title}", error.Title);
 
         httpContext.Response.StatusCode = error.Status;
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
@@ -41,7 +44,9 @@ internal sealed class LlmUpstreamExceptionHandler(
             {
                 Status = error.Status,
                 Title = error.Title,
-                Detail = "Check that Ollama is running and the model is pulled: GET /api/health/ollama"
+                Detail = exception is SqlException
+                    ? "Check that SQL Server LocalDB is running: sqllocaldb info MSSQLLocalDB"
+                    : "Check that Ollama is running and the model is pulled: GET /api/health/ollama"
             }
         });
     }

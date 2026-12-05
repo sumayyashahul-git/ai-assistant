@@ -7,7 +7,7 @@ public class ConversationTests
 {
     private const string SystemPrompt = "You are a test assistant.";
 
-    private static Conversation Create(int maxHistory = 4) => new(Guid.NewGuid(), SystemPrompt, maxHistory);
+    private static Conversation Create(int maxHistory = 4) => new(Guid.NewGuid(), "ravi", SystemPrompt, maxHistory);
 
     private static ChatMessage User(string text) => new(ChatRole.User, text);
     private static ChatMessage Assistant(string text) => new(ChatRole.Assistant, text);

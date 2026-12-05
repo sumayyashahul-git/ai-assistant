@@ -8,12 +8,12 @@
   :root {
     --bg: #f5f6f8; --panel: #ffffff; --text: #1b1e23; --muted: #6b7280;
     --border: #e2e5ea; --accent: #2563eb; --accent-text: #ffffff;
-    --code: #f0f2f5; --danger: #dc2626; --ok: #16a34a;
+    --code: #f0f2f5; --danger: #dc2626; --ok: #16a34a; --tool: #7c3aed;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0f1115; --panel: #171a21; --text: #e5e7eb; --muted: #9aa3af;
-      --border: #282c36; --accent: #3b82f6; --code: #0b0d11;
+      --border: #282c36; --accent: #3b82f6; --code: #0b0d11; --tool: #a78bfa;
     }
   }
   * { box-sizing: border-box; }
@@ -33,6 +33,11 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.ok { background: var(--ok); }
   .dot.bad { background: var(--danger); }
+  .user { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  select {
+    font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  }
   .tabs { margin-left: auto; display: flex; gap: 4px; }
   .btn {
     border: 1px solid var(--border); background: transparent; color: var(--text);
@@ -41,7 +46,7 @@
   .btn.active, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-  main { flex: 1; min-height: 0; width: 100%; max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; width: 100%; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: none; flex-direction: column; }
   .view.active { display: flex; }
 
@@ -51,13 +56,15 @@
   .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
   .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
   .msg.error { align-self: center; color: var(--danger); border: 1px solid var(--danger); font-size: 13px; }
+  .tools { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; color: var(--tool); margin-bottom: 6px; }
+  .tools:empty { display: none; }
   .meta { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
   .thinking { color: var(--muted); font-style: italic; }
   pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0; }
   code { font-family: "Cascadia Code", Consolas, monospace; }
   :not(pre) > code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
 
-  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; max-width: 520px; }
+  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; max-width: 560px; }
   .empty p { margin: 0 0 12px; }
   .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
@@ -69,43 +76,44 @@
   }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-  /* Ticket extractor */
-  #ticketView { padding: 20px; gap: 14px; overflow-y: auto; }
-  #ticketView textarea { min-height: 130px; flex: none; resize: vertical; }
+  /* Tickets + extractor */
+  .pane { padding: 20px; gap: 14px; overflow-y: auto; }
+  .pane textarea { min-height: 120px; flex: none; resize: vertical; }
   .hint { font-size: 13px; color: var(--muted); margin: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
   .card h2 { margin: 0 0 10px; font-size: 16px; }
-  .badges { display: flex; gap: 6px; margin-bottom: 12px; }
-  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); }
+  .badges { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
   .badge.Critical, .badge.High { border-color: var(--danger); color: var(--danger); }
   .card ul { margin: 6px 0 0; padding-left: 20px; }
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 12px; }
   details { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .ok-text { color: var(--ok); }
 </style>
 </head>
 <body>
 <header>
   <h1>AI Helpdesk Assistant</h1>
   <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Checking model…</span></div>
+  <label class="user">Signed in as
+    <select id="userSelect" aria-label="Demo user"><option>Loading…</option></select>
+  </label>
   <nav class="tabs">
     <button class="btn active" data-view="chatView">Chat</button>
-    <button class="btn" data-view="ticketView">Ticket extractor</button>
+    <button class="btn" data-view="ticketsView">Tickets</button>
+    <button class="btn" data-view="extractView">Ticket extractor</button>
   </nav>
 </header>
 
 <main>
-  <!-- Chat: streams tokens from POST /api/chat/stream -->
+  <!-- Chat: streams from POST /api/chat/stream; the model can call ticket tools -->
   <section id="chatView" class="view active">
-    <div id="messages">
-      <div class="empty" id="empty">
-        <p>Ask anything. Answers stream in from your local model through your .NET API.</p>
-        <div class="suggestions">
-          <button class="btn" data-prompt="Explain dependency injection in ASP.NET Core in three sentences.">Dependency injection</button>
-          <button class="btn" data-prompt="List three differences between Dapper and EF Core.">Dapper vs EF Core</button>
-          <button class="btn" data-prompt="My VPN keeps disconnecting every few minutes. What should I check first?">VPN troubleshooting</button>
-        </div>
-      </div>
-    </div>
+    <div id="messages"></div>
     <form class="composer" id="chatForm">
       <textarea id="input" placeholder="Type a message… (Enter to send, Shift+Enter for a new line)" rows="1"></textarea>
       <button class="btn primary" id="sendBtn" type="submit">Send</button>
@@ -113,17 +121,30 @@
     </form>
   </section>
 
-  <!-- Ticket extractor: POST /api/extract/ticket (structured output) -->
-  <section id="ticketView" class="view">
-    <p class="hint">Paste a messy support message. The model turns it into a structured ticket your code could save to a database.</p>
-    <textarea id="ticketInput">Hi team, since this morning nobody in Finance can open the invoice approval screen - it just spins and then shows error 500. Month-end close is tomorrow so this is urgent. Can someone check the API logs and let me know?</textarea>
-    <div><button class="btn primary" id="extractBtn">Create ticket</button></div>
+  <!-- Tickets: plain REST (GET /api/tickets) with no AI involved, to show access control directly -->
+  <section id="ticketsView" class="view pane">
+    <p class="hint">The tickets this user is allowed to see, straight from SQL Server. Switch user at the top to compare.</p>
+    <div class="row">
+      <button class="btn" id="refreshTicketsBtn">Refresh</button>
+      <button class="btn" id="rlsBtn">Check database Row-Level Security</button>
+    </div>
+    <div id="rlsResult"></div>
+    <div id="ticketsTable"></div>
+  </section>
+
+  <!-- Ticket extractor: POST /api/extract/ticket (structured output), then POST /api/tickets to save -->
+  <section id="extractView" class="view pane">
+    <p class="hint">Paste a messy support message. The model turns it into a structured ticket, and you can save it to the database.</p>
+    <textarea id="ticketInput">Hi team, since this morning I can't connect to the office Wi-Fi from my laptop. It says "authentication failed". I have a presentation at 3pm, please help.</textarea>
+    <div><button class="btn primary" id="extractBtn">Create ticket draft</button></div>
     <div id="ticketResult"></div>
   </section>
 </main>
 
 <script>
   const $ = (selector) => document.querySelector(selector);
+  let token = null;
+  let currentUser = null;
   let conversationId = null;
   let busy = false;
 
@@ -144,19 +165,57 @@
     $('#statusText').textContent = text;
   }
 
+  // ---------- Demo login ----------
+  async function loadUsers() {
+    try {
+      const res = await fetch('/api/dev/users');
+      if (!res.ok) throw new Error(await problemText(res));
+      const users = await res.json();
+      $('#userSelect').innerHTML = users.map(u =>
+        `<option value="${escapeHtml(u.userName)}">${escapeHtml(u.displayName)} (${escapeHtml(u.department)} · ${escapeHtml(u.role)})</option>`).join('');
+      await signIn(users[0].userName);
+    } catch (err) {
+      $('#userSelect').innerHTML = '<option>Login unavailable</option>';
+      showChatError('Could not load demo users: ' + err.message);
+    }
+  }
+
+  async function signIn(userName) {
+    const res = await fetch('/api/dev/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userName })
+    });
+    if (!res.ok) throw new Error(await problemText(res));
+    const body = await res.json();
+    token = body.token;
+    currentUser = body.user;
+    resetChat();
+    loadTickets();
+    $('#rlsResult').innerHTML = '';
+  }
+
+  $('#userSelect').addEventListener('change', (e) =>
+    signIn(e.target.value).catch(err => showChatError(err.message)));
+
+  // Every API call carries the login token. The server decides what this user may see.
+  function authFetch(url, options = {}) {
+    return fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } });
+  }
+
   // ---------- Tabs ----------
   document.querySelectorAll('.tabs .btn').forEach(tab => tab.addEventListener('click', () => {
     document.querySelectorAll('.tabs .btn').forEach(t => t.classList.toggle('active', t === tab));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === tab.dataset.view));
+    if (tab.dataset.view === 'ticketsView') loadTickets();
   }));
 
   // ---------- Rendering helpers ----------
   function escapeHtml(text) {
-    return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // Tiny markdown renderer: code blocks, inline code, bold, headings, line breaks.
-  // Everything is HTML-escaped first, so model output can never inject markup.
+  // Tiny markdown renderer. Everything is HTML-escaped first, so model output can never inject markup.
   function renderMarkdown(text) {
     return text.split('```').map((part, i) => {
       if (i % 2 === 1) {
@@ -177,15 +236,19 @@
     $('#empty')?.remove();
     const el = document.createElement('div');
     el.className = `msg ${role}`;
+    const tools = document.createElement('div');
+    tools.className = 'tools';
     const body = document.createElement('div');
     body.textContent = text;
     const meta = document.createElement('div');
     meta.className = 'meta';
-    el.append(body, meta);
+    el.append(tools, body, meta);
     $('#messages').append(el);
     scrollToBottom();
-    return { el, body, meta };
+    return { el, tools, body, meta };
   }
+
+  function showChatError(message) { addMessage('error', message); }
 
   function scrollToBottom() {
     const box = $('#messages');
@@ -193,8 +256,11 @@
   }
 
   const seconds = (ms) => ms == null ? '?' : (ms / 1000).toFixed(1) + 's';
+  const formatDate = (value) => new Date(value + (String(value).endsWith('Z') ? '' : 'Z')).toLocaleDateString();
 
   async function problemText(res) {
+    if (res.status === 401) return 'Not signed in (401). Pick a user at the top.';
+    if (res.status === 403) return 'Not allowed (403).';
     try {
       const p = await res.json();
       if (p.errors) return Object.values(p.errors).flat().join(' ');
@@ -204,7 +270,6 @@
     }
   }
 
-  // Parses one Server-Sent Event block: "event: token\ndata: {...}"
   function parseEvent(raw) {
     let type = 'message';
     const data = [];
@@ -215,7 +280,26 @@
     return { type, data: data.join('\n') };
   }
 
-  // ---------- Chat (streaming) ----------
+  // ---------- Chat (streaming + tool calls) ----------
+  function resetChat() {
+    if (conversationId) authFetch(`/api/chat/${conversationId}`, { method: 'DELETE' }).catch(() => {});
+    conversationId = null;
+    const name = currentUser ? escapeHtml(currentUser.displayName) : 'there';
+    const dept = currentUser ? escapeHtml(currentUser.department) : '';
+    $('#messages').innerHTML = `
+      <div class="empty" id="empty">
+        <p>Hi ${name}. Ask about your ${dept} tickets, raise a new one, or ask a general IT question.</p>
+        <div class="suggestions">
+          <button class="btn" data-prompt="Show my open tickets.">My open tickets</button>
+          <button class="btn" data-prompt="What is the status of ticket 1004?">Status of ticket 1004</button>
+          <button class="btn" data-prompt="Show me all of Finance's tickets.">Finance's tickets</button>
+          <button class="btn" data-prompt="Please raise a ticket: my laptop cannot connect to the office Wi-Fi. High priority.">Raise a Wi-Fi ticket</button>
+        </div>
+      </div>`;
+    document.querySelectorAll('[data-prompt]').forEach(b =>
+      b.addEventListener('click', () => { if (!busy) send(b.dataset.prompt); }));
+  }
+
   async function send(text) {
     busy = true; updateButtons();
     addMessage('user', text);
@@ -227,7 +311,7 @@
     let reply = '';
 
     try {
-      const res = await fetch('/api/chat/stream', {
+      const res = await authFetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversationId, message: text })
@@ -247,7 +331,13 @@
           const evt = parseEvent(buffer.slice(0, end));
           buffer = buffer.slice(end + 2);
 
-          if (evt.type === 'token') {
+          if (evt.type === 'tool') {
+            const call = JSON.parse(evt.data);
+            const args = Object.entries(call.arguments || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
+            const line = document.createElement('div');
+            line.textContent = `→ called ${call.name}(${args})`;
+            bubble.tools.append(line);
+          } else if (evt.type === 'token') {
             if (firstTokenMs === null) firstTokenMs = performance.now() - started;
             reply += JSON.parse(evt.data).text;
             bubble.body.innerHTML = renderMarkdown(reply);
@@ -264,10 +354,9 @@
       if (!reply) bubble.body.textContent = '(The model returned an empty answer.)';
     } catch (err) {
       bubble.el.remove();
-      const message = err instanceof TypeError
+      showChatError(err instanceof TypeError
         ? 'The connection dropped. Is the API still running, and is Ollama running?'
-        : err.message;
-      addMessage('error', message);
+        : err.message);
       checkHealth();
     } finally {
       busy = false; updateButtons();
@@ -278,12 +367,13 @@
   function updateButtons() {
     $('#sendBtn').disabled = busy;
     $('#newChatBtn').disabled = busy;
+    $('#userSelect').disabled = busy;
   }
 
   $('#chatForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('#input').value.trim();
-    if (!text || busy) return;
+    if (!text || busy || !token) return;
     $('#input').value = '';
     autoGrow();
     send(text);
@@ -302,20 +392,58 @@
     input.style.height = Math.min(input.scrollHeight, 180) + 'px';
   }
   $('#input').addEventListener('input', autoGrow);
+  $('#newChatBtn').addEventListener('click', () => { resetChat(); $('#input').focus(); });
 
-  document.querySelectorAll('[data-prompt]').forEach(b =>
-    b.addEventListener('click', () => { if (!busy) send(b.dataset.prompt); }));
-
-  $('#newChatBtn').addEventListener('click', async () => {
-    if (conversationId) {
-      fetch(`/api/chat/${conversationId}`, { method: 'DELETE' }).catch(() => {});
+  // ---------- Tickets tab (no AI: plain REST) ----------
+  async function loadTickets() {
+    if (!token) return;
+    const box = $('#ticketsTable');
+    box.innerHTML = '<p class="hint">Loading…</p>';
+    try {
+      const res = await authFetch('/api/tickets');
+      if (!res.ok) throw new Error(await problemText(res));
+      const tickets = await res.json();
+      if (tickets.length === 0) { box.innerHTML = '<p class="hint">No tickets visible to this user.</p>'; return; }
+      box.innerHTML = `
+        <table>
+          <thead><tr><th>#</th><th>Title</th><th>Department</th><th>Status</th><th>Priority</th><th>Raised</th></tr></thead>
+          <tbody>${tickets.map(t => `
+            <tr>
+              <td>${t.id}</td>
+              <td>${escapeHtml(t.title)}<div class="hint">${escapeHtml(t.category)} · by ${escapeHtml(t.createdBy)}</div></td>
+              <td>${escapeHtml(t.department)}</td>
+              <td>${escapeHtml(t.status)}</td>
+              <td><span class="badge ${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span></td>
+              <td>${formatDate(t.createdAt)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+    } catch (err) {
+      box.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
     }
-    conversationId = null;
-    $('#messages').innerHTML = '<div class="empty" id="empty"><p>New conversation started. The model has no memory of the previous one.</p></div>';
-    $('#input').focus();
+  }
+  $('#refreshTicketsBtn').addEventListener('click', loadTickets);
+
+  $('#rlsBtn').addEventListener('click', async () => {
+    const box = $('#rlsResult');
+    try {
+      const res = await authFetch('/api/dev/rls-check');
+      if (!res.ok) throw new Error(await problemText(res));
+      const r = await res.json();
+      box.innerHTML = `
+        <div class="card">
+          <div class="label" style="margin-top:0">Signed in as</div><div>${escapeHtml(r.signedInAs)}</div>
+          <div class="label">Query sent to SQL Server</div><pre><code>${escapeHtml(r.query)}</code></pre>
+          <div class="label">Rows SQL Server returned</div>
+          <ul>${r.visibleToThisUser.map(d => `<li>${escapeHtml(d.department)}: ${d.tickets} ticket(s)</li>`).join('')}</ul>
+          <p class="hint" style="margin-top:10px">No WHERE clause, yet other departments are missing: the database itself filtered them.</p>
+        </div>`;
+    } catch (err) {
+      box.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
+    }
   });
 
-  // ---------- Ticket extractor (structured output) ----------
+  // ---------- Ticket extractor (structured output) + save ----------
   $('#extractBtn').addEventListener('click', async () => {
     const text = $('#ticketInput').value.trim();
     if (!text) return;
@@ -326,7 +454,7 @@
     const started = performance.now();
 
     try {
-      const res = await fetch('/api/extract/ticket', {
+      const res = await authFetch('/api/extract/ticket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text })
@@ -339,16 +467,36 @@
         <div class="card">
           <h2>${escapeHtml(t.title || 'Untitled ticket')}</h2>
           <div class="badges">
-            <span class="badge">${escapeHtml(t.category || '')}</span>
-            <span class="badge ${escapeHtml(t.priority || '')}">${escapeHtml(t.priority || '')} priority</span>
+            <span class="badge">${escapeHtml(t.category)}</span>
+            <span class="badge ${escapeHtml(t.priority)}">${escapeHtml(t.priority)} priority</span>
           </div>
-          <div>${escapeHtml(t.summary || '')}</div>
+          <div>${escapeHtml(t.summary)}</div>
           <div class="label">Action items</div>
           <ul>${actions}</ul>
+          <div class="row" style="margin-top:14px">
+            <button class="btn primary" id="saveTicketBtn">Save as ticket</button>
+            <span id="saveResult" class="hint"></span>
+          </div>
           <details><summary>Raw JSON from the API (${seconds(performance.now() - started)})</summary>
             <pre><code>${escapeHtml(JSON.stringify(t, null, 2))}</code></pre>
           </details>
         </div>`;
+
+      $('#saveTicketBtn').addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        const save = await authFetch('/api/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: t.title, description: text, category: t.category, priority: t.priority })
+        });
+        if (save.ok) {
+          const saved = await save.json();
+          $('#saveResult').innerHTML = `<span class="ok-text">Saved as ticket ${saved.id} for the ${escapeHtml(saved.department)} department.</span>`;
+        } else {
+          $('#saveResult').textContent = await problemText(save);
+          e.target.disabled = false;
+        }
+      });
     } catch (err) {
       result.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
     } finally {
@@ -357,6 +505,7 @@
   });
 
   checkHealth();
+  loadUsers();
 </script>
 </body>
 </html>
