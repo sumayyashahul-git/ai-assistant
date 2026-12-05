@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Helpdesk Assistant</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --text: #1b1e23; --muted: #6b7280;
+    --border: #e2e5ea; --accent: #2563eb; --accent-text: #ffffff;
+    --code: #f0f2f5; --danger: #dc2626; --ok: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a21; --text: #e5e7eb; --muted: #9aa3af;
+      --border: #282c36; --accent: #3b82f6; --code: #0b0d11;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--danger); }
+  .tabs { margin-left: auto; display: flex; gap: 4px; }
+  .btn {
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+    padding: 6px 12px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .btn.active, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  main { flex: 1; min-height: 0; width: 100%; max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; }
+  .view { flex: 1; min-height: 0; display: none; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* Chat */
+  #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg.error { align-self: center; color: var(--danger); border: 1px solid var(--danger); font-size: 13px; }
+  .meta { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .thinking { color: var(--muted); font-style: italic; }
+  pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0; }
+  code { font-family: "Cascadia Code", Consolas, monospace; }
+  :not(pre) > code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+
+  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; max-width: 520px; }
+  .empty p { margin: 0 0 12px; }
+  .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+  .composer { display: flex; gap: 8px; padding: 12px 20px 20px; }
+  textarea {
+    flex: 1; resize: none; padding: 10px 12px; min-height: 46px; max-height: 180px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text);
+    font: inherit; font-size: 14.5px;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+  /* Ticket extractor */
+  #ticketView { padding: 20px; gap: 14px; overflow-y: auto; }
+  #ticketView textarea { min-height: 130px; flex: none; resize: vertical; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .badges { display: flex; gap: 6px; margin-bottom: 12px; }
+  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); }
+  .badge.Critical, .badge.High { border-color: var(--danger); color: var(--danger); }
+  .card ul { margin: 6px 0 0; padding-left: 20px; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 12px; }
+  details { margin-top: 12px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Helpdesk Assistant</h1>
+  <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Checking model…</span></div>
+  <nav class="tabs">
+    <button class="btn active" data-view="chatView">Chat</button>
+    <button class="btn" data-view="ticketView">Ticket extractor</button>
+  </nav>
+</header>
+
+<main>
+  <!-- Chat: streams tokens from POST /api/chat/stream -->
+  <section id="chatView" class="view active">
+    <div id="messages">
+      <div class="empty" id="empty">
+        <p>Ask anything. Answers stream in from your local model through your .NET API.</p>
+        <div class="suggestions">
+          <button class="btn" data-prompt="Explain dependency injection in ASP.NET Core in three sentences.">Dependency injection</button>
+          <button class="btn" data-prompt="List three differences between Dapper and EF Core.">Dapper vs EF Core</button>
+          <button class="btn" data-prompt="My VPN keeps disconnecting every few minutes. What should I check first?">VPN troubleshooting</button>
+        </div>
+      </div>
+    </div>
+    <form class="composer" id="chatForm">
+      <textarea id="input" placeholder="Type a message… (Enter to send, Shift+Enter for a new line)" rows="1"></textarea>
+      <button class="btn primary" id="sendBtn" type="submit">Send</button>
+      <button class="btn" id="newChatBtn" type="button" title="Start a new conversation">New chat</button>
+    </form>
+  </section>
+
+  <!-- Ticket extractor: POST /api/extract/ticket (structured output) -->
+  <section id="ticketView" class="view">
+    <p class="hint">Paste a messy support message. The model turns it into a structured ticket your code could save to a database.</p>
+    <textarea id="ticketInput">Hi team, since this morning nobody in Finance can open the invoice approval screen - it just spins and then shows error 500. Month-end close is tomorrow so this is urgent. Can someone check the API logs and let me know?</textarea>
+    <div><button class="btn primary" id="extractBtn">Create ticket</button></div>
+    <div id="ticketResult"></div>
+  </section>
+</main>
+
+<script>
+  const $ = (selector) => document.querySelector(selector);
+  let conversationId = null;
+  let busy = false;
+
+  // ---------- Health ----------
+  async function checkHealth() {
+    try {
+      const res = await fetch('/api/health/ollama');
+      const body = await res.json();
+      if (res.ok && body.status === 'ready') setStatus(true, `${body.configuredModel} ready`);
+      else if (res.ok) setStatus(false, body.hint || 'Model not pulled');
+      else setStatus(false, body.title || 'Ollama not reachable');
+    } catch {
+      setStatus(false, 'API not reachable');
+    }
+  }
+  function setStatus(ok, text) {
+    $('#statusDot').className = 'dot ' + (ok ? 'ok' : 'bad');
+    $('#statusText').textContent = text;
+  }
+
+  // ---------- Tabs ----------
+  document.querySelectorAll('.tabs .btn').forEach(tab => tab.addEventListener('click', () => {
+    document.querySelectorAll('.tabs .btn').forEach(t => t.classList.toggle('active', t === tab));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === tab.dataset.view));
+  }));
+
+  // ---------- Rendering helpers ----------
+  function escapeHtml(text) {
+    return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // Tiny markdown renderer: code blocks, inline code, bold, headings, line breaks.
+  // Everything is HTML-escaped first, so model output can never inject markup.
+  function renderMarkdown(text) {
+    return text.split('```').map((part, i) => {
+      if (i % 2 === 1) {
+        const firstNewline = part.indexOf('\n');
+        const code = firstNewline >= 0 ? part.slice(firstNewline + 1) : '';
+        return `<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`;
+      }
+      return escapeHtml(part)
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/^#{1,4}\s+(.+)$/gm, '<strong>$1</strong>')
+        .replace(/^\s*\n|\n\s*$/g, '')
+        .replace(/\n/g, '<br>');
+    }).join('');
+  }
+
+  function addMessage(role, text) {
+    $('#empty')?.remove();
+    const el = document.createElement('div');
+    el.className = `msg ${role}`;
+    const body = document.createElement('div');
+    body.textContent = text;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    el.append(body, meta);
+    $('#messages').append(el);
+    scrollToBottom();
+    return { el, body, meta };
+  }
+
+  function scrollToBottom() {
+    const box = $('#messages');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  const seconds = (ms) => ms == null ? '?' : (ms / 1000).toFixed(1) + 's';
+
+  async function problemText(res) {
+    try {
+      const p = await res.json();
+      if (p.errors) return Object.values(p.errors).flat().join(' ');
+      return [p.title, p.detail].filter(Boolean).join(' ');
+    } catch {
+      return `Request failed (${res.status})`;
+    }
+  }
+
+  // Parses one Server-Sent Event block: "event: token\ndata: {...}"
+  function parseEvent(raw) {
+    let type = 'message';
+    const data = [];
+    for (const line of raw.split('\n')) {
+      if (line.startsWith('event:')) type = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    }
+    return { type, data: data.join('\n') };
+  }
+
+  // ---------- Chat (streaming) ----------
+  async function send(text) {
+    busy = true; updateButtons();
+    addMessage('user', text);
+    const bubble = addMessage('assistant', '');
+    bubble.body.innerHTML = '<span class="thinking">Thinking…</span>';
+
+    const started = performance.now();
+    let firstTokenMs = null;
+    let reply = '';
+
+    try {
+      const res = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId, message: text })
+      });
+      if (!res.ok) throw new Error(await problemText(res));
+      conversationId = res.headers.get('X-Conversation-Id') || conversationId;
+
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value.replace(/\r\n/g, '\n');
+
+        let end;
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const evt = parseEvent(buffer.slice(0, end));
+          buffer = buffer.slice(end + 2);
+
+          if (evt.type === 'token') {
+            if (firstTokenMs === null) firstTokenMs = performance.now() - started;
+            reply += JSON.parse(evt.data).text;
+            bubble.body.innerHTML = renderMarkdown(reply);
+            scrollToBottom();
+          } else if (evt.type === 'done') {
+            const d = JSON.parse(evt.data);
+            conversationId = d.conversationId;
+            bubble.meta.textContent =
+              `First word ${seconds(firstTokenMs)} · Total ${seconds(performance.now() - started)} · ` +
+              `${d.inputTokens ?? '?'} tokens in / ${d.outputTokens ?? '?'} out`;
+          }
+        }
+      }
+      if (!reply) bubble.body.textContent = '(The model returned an empty answer.)';
+    } catch (err) {
+      bubble.el.remove();
+      const message = err instanceof TypeError
+        ? 'The connection dropped. Is the API still running, and is Ollama running?'
+        : err.message;
+      addMessage('error', message);
+      checkHealth();
+    } finally {
+      busy = false; updateButtons();
+      $('#input').focus();
+    }
+  }
+
+  function updateButtons() {
+    $('#sendBtn').disabled = busy;
+    $('#newChatBtn').disabled = busy;
+  }
+
+  $('#chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#input').value.trim();
+    if (!text || busy) return;
+    $('#input').value = '';
+    autoGrow();
+    send(text);
+  });
+
+  $('#input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $('#chatForm').requestSubmit();
+    }
+  });
+
+  function autoGrow() {
+    const input = $('#input');
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+  }
+  $('#input').addEventListener('input', autoGrow);
+
+  document.querySelectorAll('[data-prompt]').forEach(b =>
+    b.addEventListener('click', () => { if (!busy) send(b.dataset.prompt); }));
+
+  $('#newChatBtn').addEventListener('click', async () => {
+    if (conversationId) {
+      fetch(`/api/chat/${conversationId}`, { method: 'DELETE' }).catch(() => {});
+    }
+    conversationId = null;
+    $('#messages').innerHTML = '<div class="empty" id="empty"><p>New conversation started. The model has no memory of the previous one.</p></div>';
+    $('#input').focus();
+  });
+
+  // ---------- Ticket extractor (structured output) ----------
+  $('#extractBtn').addEventListener('click', async () => {
+    const text = $('#ticketInput').value.trim();
+    if (!text) return;
+    const btn = $('#extractBtn');
+    const result = $('#ticketResult');
+    btn.disabled = true;
+    result.innerHTML = '<p class="hint">Asking the model for structured JSON…</p>';
+    const started = performance.now();
+
+    try {
+      const res = await fetch('/api/extract/ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) throw new Error(await problemText(res));
+      const t = await res.json();
+
+      const actions = (t.actionItems || []).map(a => `<li>${escapeHtml(a)}</li>`).join('') || '<li>None</li>';
+      result.innerHTML = `
+        <div class="card">
+          <h2>${escapeHtml(t.title || 'Untitled ticket')}</h2>
+          <div class="badges">
+            <span class="badge">${escapeHtml(t.category || '')}</span>
+            <span class="badge ${escapeHtml(t.priority || '')}">${escapeHtml(t.priority || '')} priority</span>
+          </div>
+          <div>${escapeHtml(t.summary || '')}</div>
+          <div class="label">Action items</div>
+          <ul>${actions}</ul>
+          <details><summary>Raw JSON from the API (${seconds(performance.now() - started)})</summary>
+            <pre><code>${escapeHtml(JSON.stringify(t, null, 2))}</code></pre>
+          </details>
+        </div>`;
+    } catch (err) {
+      result.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  checkHealth();
+</script>
+</body>
+</html>

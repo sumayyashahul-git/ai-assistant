@@ -1,0 +1,53 @@
+@host = http://localhost:5080
+
+### 1. Is Ollama running and is the model pulled?
+GET {{host}}/api/health/ollama
+
+### 2. Start a conversation (no conversationId = new one)
+# @name first
+POST {{host}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Explain dependency injection in ASP.NET Core in three sentences."
+}
+
+### 3. Follow-up in the same conversation (the model only "remembers" because we resend history)
+POST {{host}}/api/chat
+Content-Type: application/json
+
+{
+  "conversationId": "{{first.response.body.$.conversationId}}",
+  "message": "Now show a minimal code example."
+}
+
+### 4. See what history is stored for that conversation
+GET {{host}}/api/chat/{{first.response.body.$.conversationId}}
+
+### 5. Streaming (Server-Sent Events). Tip: curl shows streaming best:
+# curl -N -X POST http://localhost:5080/api/chat/stream -H "Content-Type: application/json" -d "{\"message\":\"Write a haiku about SQL Server\"}"
+POST {{host}}/api/chat/stream
+Content-Type: application/json
+
+{
+  "message": "List three differences between Dapper and EF Core."
+}
+
+### 6. Structured output: free text in, typed JSON out
+POST {{host}}/api/extract/ticket
+Content-Type: application/json
+
+{
+  "text": "Hi team, since this morning nobody in Finance can open the invoice approval screen - it just spins and then shows error 500. Month-end close is tomorrow so this is urgent. Can someone check the API logs and let me know?"
+}
+
+### 7. Validation error (empty message) -> 400 ProblemDetails
+POST {{host}}/api/chat
+Content-Type: application/json
+
+{
+  "message": ""
+}
+
+### 8. Delete a conversation
+DELETE {{host}}/api/chat/{{first.response.body.$.conversationId}}
