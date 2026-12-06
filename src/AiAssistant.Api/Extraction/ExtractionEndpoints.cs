@@ -36,8 +36,18 @@ public static class ExtractionEndpoints
         List<ChatMessage> messages =
         [
             new(ChatRole.System,
-                "You convert free-text support messages into a structured ticket. " +
-                "Use only information in the message. Do not invent names, systems or dates."),
+                "You convert free-text support messages into a structured IT helpdesk ticket. " +
+                "Use only information in the message. Do not invent names, systems or dates. " +
+                "Always write a short title. Category guide: Wi-Fi, VPN, internet or network problems are Network; " +
+                "laptops, printers, monitors and devices are Hardware; application errors are Software; " +
+                "logins, passwords and permissions are AccountAccess. Use Other only if nothing fits."),
+
+            // Few-shot example: one worked input/output pair. Small models copy the pattern far more
+            // reliably than they follow instructions alone.
+            new(ChatRole.User, "My VPN keeps dropping every few minutes when I work from home. Not urgent but annoying."),
+            new(ChatRole.Assistant,
+                """{"title":"VPN drops frequently when working from home","category":"Network","priority":"Low","summary":"The user's VPN connection disconnects every few minutes while working remotely.","actionItems":["Check VPN client version and logs","Test the home network connection"]}"""),
+
             new(ChatRole.User, request.Text)
         ];
 
@@ -60,6 +70,13 @@ public static class ExtractionEndpoints
         // Small models sometimes ignore the allowed values, so normalise rather than pass junk downstream.
         ticket.Category = TicketRules.NormalizeCategory(ticket.Category);
         ticket.Priority = TicketRules.NormalizePriority(ticket.Priority);
+
+        // Never pass an empty title downstream: fall back to the summary, then to a placeholder.
+        if (string.IsNullOrWhiteSpace(ticket.Title))
+        {
+            var fallback = string.IsNullOrWhiteSpace(ticket.Summary) ? "Support request" : ticket.Summary.Trim().TrimEnd('.');
+            ticket.Title = fallback.Length <= 80 ? fallback : fallback[..77] + "...";
+        }
 
         return TypedResults.Ok(ticket);
     }

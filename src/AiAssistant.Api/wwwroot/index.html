@@ -3,141 +3,313 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Helpdesk Assistant</title>
+<title>Helpdesk Assistant</title>
+<link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233d5a80'/%3E%3Cpath d='M8 8h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 4v-4H8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f5f6f8; --panel: #ffffff; --text: #1b1e23; --muted: #6b7280;
-    --border: #e2e5ea; --accent: #2563eb; --accent-text: #ffffff;
-    --code: #f0f2f5; --danger: #dc2626; --ok: #16a34a; --tool: #7c3aed;
+    --bg: #eef1f4; --surface: #ffffff; --sunken: #f5f7f9; --ink: #16202a; --muted: #5b6875;
+    --line: #d9dee4; --danger: #b42318; --ok: #1f7a4d;
+    --accent: #3d5a80; --accent-soft: #e6edf5; --accent-ink: #ffffff;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", "Cascadia Code", Consolas, monospace;
   }
+  /* The interface wears the signed-in user's department colour. */
+  [data-dept="HR"]      { --accent: #0f766e; --accent-soft: #e2f3f1; --bg: #f3f9f8; --sunken: #eef6f5; }
+  [data-dept="Finance"] { --accent: #4338ca; --accent-soft: #e9e8fb; --bg: #f6f6fe; --sunken: #f1f1fb; }
+  [data-dept="IT"]      { --accent: #b45309; --accent-soft: #fbeedd; --bg: #fcf8f2; --sunken: #f8f2e9; }
+
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1115; --panel: #171a21; --text: #e5e7eb; --muted: #9aa3af;
-      --border: #282c36; --accent: #3b82f6; --code: #0b0d11; --tool: #a78bfa;
+      --bg: #12171d; --surface: #1a2129; --sunken: #151b22; --ink: #e6ebf0; --muted: #94a1ae;
+      --line: #2a333d; --danger: #f97066; --ok: #4ade80; --accent-soft: #1f2a36;
     }
+    [data-dept="HR"]      { --accent: #2dd4bf; --accent-soft: #14302d; --accent-ink: #062a26; --bg: #101a19; --sunken: #13201f; }
+    [data-dept="Finance"] { --accent: #a5b4fc; --accent-soft: #24244a; --accent-ink: #15143a; --bg: #131424; --sunken: #17182b; }
+    [data-dept="IT"]      { --accent: #fbbf24; --accent-soft: #3a2a10; --accent-ink: #2b1a02; --bg: #19150f; --sunken: #1f1a12; }
   }
+
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    margin: 0; display: flex; flex-direction: column;
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    background: var(--bg); color: var(--text);
+    margin: 0; font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    background: var(--bg); color: var(--ink); transition: background .3s;
+    display: grid; grid-template-columns: 264px 1fr; height: 100vh;
+  }
+  button, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Sidebar ---------- */
+  aside {
+    background: var(--surface); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; padding: 20px 16px; gap: 22px; min-height: 0;
+  }
+  .brand { font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-family: var(--mono); font-size: 13px; font-weight: 500;
+    transition: background .3s;
   }
 
-  header {
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+  /* Employee badge: the one bold element. Shows who is signed in and what they can reach. */
+  .badge-card {
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface);
   }
-  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
-  .status { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .badge-strip { height: 8px; background: var(--accent); transition: background .3s; }
+  .badge-body { padding: 14px 14px 12px; }
+  .badge-name { font-size: 17px; font-weight: 600; line-height: 1.25; }
+  .badge-role { color: var(--muted); font-size: 13.5px; }
+  .badge-scope {
+    margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft);
+    font-size: 13px; color: var(--ink); transition: background .3s;
+  }
+  .badge-switch { display: block; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .badge-switch select {
+    display: block; width: 100%; margin-top: 4px; padding: 7px 8px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--sunken);
+  }
+
+  nav { display: flex; flex-direction: column; gap: 2px; }
+  nav button {
+    text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px;
+    cursor: pointer; color: var(--muted); font-weight: 500;
+  }
+  nav button:hover { background: var(--sunken); color: var(--ink); }
+  nav button[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
+
+  .model-status { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.ok { background: var(--ok); }
   .dot.bad { background: var(--danger); }
-  .user { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-  select {
-    font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px;
-    border: 1px solid var(--border); background: var(--panel); color: var(--text);
-  }
-  .tabs { margin-left: auto; display: flex; gap: 4px; }
-  .btn {
-    border: 1px solid var(--border); background: transparent; color: var(--text);
-    padding: 6px 12px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer;
-  }
-  .btn.active, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-  main { flex: 1; min-height: 0; width: 100%; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; }
-  .view { flex: 1; min-height: 0; display: none; flex-direction: column; }
+  /* ---------- Main ---------- */
+  main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
   .view.active { display: flex; }
+  .view-head { padding: 22px 32px 6px; max-width: 920px; width: 100%; margin: 0 auto; }
+  .view-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .view-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 
   /* Chat */
-  #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-  .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
-  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-  .msg.error { align-self: center; color: var(--danger); border: 1px solid var(--danger); font-size: 13px; }
-  .tools { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; color: var(--tool); margin-bottom: 6px; }
-  .tools:empty { display: none; }
-  .meta { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
-  .thinking { color: var(--muted); font-style: italic; }
-  pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 8px 0; }
-  code { font-family: "Cascadia Code", Consolas, monospace; }
-  :not(pre) > code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-
-  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; max-width: 560px; }
-  .empty p { margin: 0 0 12px; }
-  .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-
-  .composer { display: flex; gap: 8px; padding: 12px 20px 20px; }
-  textarea {
-    flex: 1; resize: none; padding: 10px 12px; min-height: 46px; max-height: 180px;
-    border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text);
-    font: inherit; font-size: 14.5px;
+  #messages { flex: 1; overflow-y: auto; }
+  .thread { max-width: 760px; margin: 0 auto; padding: 18px 32px 24px; display: flex; flex-direction: column; gap: 22px; }
+  .turn-user {
+    align-self: flex-end; max-width: 80%; background: var(--accent); color: var(--accent-ink);
+    padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere;
   }
-  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .turn-assistant { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface);
+    display: grid; place-items: center; font-family: var(--mono); font-size: 11px; color: var(--accent);
+  }
+  .answer { min-width: 0; overflow-wrap: anywhere; }
+  .answer p { margin: 0 0 8px; }
+  .thinking { color: var(--muted); }
+  .meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .error-note {
+    align-self: stretch; border: 1px solid var(--danger); color: var(--danger); border-radius: 10px;
+    padding: 10px 14px; font-size: 14px;
+  }
 
-  /* Tickets + extractor */
-  .pane { padding: 20px; gap: 14px; overflow-y: auto; }
-  .pane textarea { min-height: 120px; flex: none; resize: vertical; }
-  .hint { font-size: 13px; color: var(--muted); margin: 0; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
-  .card h2 { margin: 0 0 10px; font-size: 16px; }
-  .badges { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
-  .badge.Critical, .badge.High { border-color: var(--danger); color: var(--danger); }
-  .card ul { margin: 6px 0 0; padding-left: 20px; }
-  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 12px; }
-  details { margin-top: 12px; font-size: 13px; color: var(--muted); }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { font-size: 12px; color: var(--muted); font-weight: 600; }
-  tr:last-child td { border-bottom: none; }
-  .ok-text { color: var(--ok); }
+  /* Tool calls render as service-desk slips: what the assistant checked, and the exact call. */
+  .slips { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .slips:empty { display: none; }
+  .slip {
+    border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+    background: var(--sunken); padding: 7px 10px; font-size: 13px;
+  }
+  .slip-call { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+
+  pre { background: var(--sunken); border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  code { font-family: var(--mono); font-size: 13px; }
+  :not(pre) > code { background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+
+  .welcome { padding-top: 6vh; }
+  .welcome h2 { margin: 0 0 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.015em; }
+  .welcome p { margin: 0 0 20px; color: var(--muted); max-width: 52ch; }
+  .prompts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .prompts button {
+    text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; cursor: pointer; font-size: 14px;
+  }
+  .prompts button:hover { border-color: var(--accent); }
+  .prompts small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+  .composer-wrap { padding: 10px 32px 22px; }
+  .composer {
+    max-width: 696px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px;
+  }
+  .composer:focus-within { border-color: var(--accent); }
+  .composer textarea {
+    flex: 1; border: 0; outline: none; resize: none; background: transparent;
+    min-height: 26px; max-height: 180px; padding: 5px 0; line-height: 1.5;
+  }
+  .composer-actions { display: flex; gap: 6px; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); padding: 7px 13px; border-radius: 8px;
+    cursor: pointer; font-size: 14px; font-weight: 500;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Tickets */
+  .pane { flex: 1; overflow-y: auto; }
+  .pane-inner { max-width: 920px; margin: 0 auto; padding: 14px 32px 32px; display: flex; flex-direction: column; gap: 14px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filters { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); }
+  .filters button { border: 0; background: none; padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 13.5px; color: var(--muted); }
+  .filters button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+  .spacer { flex: 1; }
+
+  .ticket-list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .ticket {
+    display: grid; grid-template-columns: 64px 1fr 120px 104px; gap: 14px; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); position: relative;
+  }
+  .ticket:last-child { border-bottom: 0; }
+  .ticket::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
+  .ticket.p-Critical::before { background: var(--danger); }
+  .ticket.p-High::before { background: #d97706; }
+  .ticket-id { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .ticket-title { font-weight: 500; }
+  .ticket-sub { font-size: 12.5px; color: var(--muted); }
+  .pill {
+    justify-self: start; font-size: 12.5px; padding: 2px 10px; border-radius: 999px;
+    border: 1px solid var(--line); white-space: nowrap;
+  }
+  .pill.s-Open { border-color: var(--accent); color: var(--accent); }
+  .pill.s-InProgress { background: var(--accent-soft); border-color: transparent; }
+  .pill.s-Resolved, .pill.s-Closed { color: var(--muted); }
+  .prio { font-size: 13px; color: var(--muted); }
+  .prio.p-Critical { color: var(--danger); font-weight: 600; }
+  .prio.p-High { color: #b45309; font-weight: 500; }
+
+  .proof {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+  }
+  .proof h3 { margin: 0 0 4px; font-size: 15px; }
+  .proof p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .proof-bars { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .proof-row { display: grid; grid-template-columns: 90px 1fr 56px; gap: 10px; align-items: center; font-size: 13.5px; }
+  .proof-bar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .proof-row.hidden-dept { color: var(--muted); }
+  .proof-row.hidden-dept .proof-bar { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
+
+  /* Draft from message */
+  .draft-input {
+    width: 100%; min-height: 120px; resize: vertical; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--surface); line-height: 1.5;
+  }
+  .draft-input:focus { outline: none; border-color: var(--accent); }
+  .draft {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  }
+  .draft-head { padding: 16px 18px 12px; border-bottom: 1px dashed var(--line); }
+  .draft-head h3 { margin: 0 0 8px; font-size: 18px; }
+  .draft-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .draft-body { padding: 14px 18px; }
+  .draft-body h4 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); font-weight: 500; }
+  .draft-body ul { margin: 0; padding-left: 20px; }
+  .draft-foot { padding: 12px 18px; background: var(--sunken); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .saved { color: var(--ok); font-size: 14px; }
+  details { font-size: 13px; color: var(--muted); }
+  details pre { margin-top: 8px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0; }
+  .empty-state { padding: 28px; text-align: center; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
+    aside { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px; gap: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .badge-card { flex: 1 1 100%; }
+    nav { flex-direction: row; flex-wrap: wrap; }
+    .model-status { margin-top: 0; }
+    .thread, .composer-wrap, .pane-inner, .view-head { padding-left: 16px; padding-right: 16px; }
+    .prompts { grid-template-columns: 1fr; }
+    .ticket { grid-template-columns: 52px 1fr; }
+    .ticket .pill, .ticket .prio { grid-column: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>AI Helpdesk Assistant</h1>
-  <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Checking model…</span></div>
-  <label class="user">Signed in as
-    <select id="userSelect" aria-label="Demo user"><option>Loading…</option></select>
-  </label>
-  <nav class="tabs">
-    <button class="btn active" data-view="chatView">Chat</button>
-    <button class="btn" data-view="ticketsView">Tickets</button>
-    <button class="btn" data-view="extractView">Ticket extractor</button>
+<aside>
+  <div class="brand"><span class="brand-mark">IT</span>Helpdesk Assistant</div>
+
+  <section class="badge-card" aria-label="Signed-in user">
+    <div class="badge-strip"></div>
+    <div class="badge-body">
+      <div class="badge-name" id="badgeName">Signing in…</div>
+      <div class="badge-role" id="badgeRole"></div>
+      <div class="badge-scope" id="badgeScope">Loading your access…</div>
+      <label class="badge-switch">Switch demo user
+        <select id="userSelect"><option>Loading…</option></select>
+      </label>
+    </div>
+  </section>
+
+  <nav aria-label="Sections">
+    <button data-view="chatView" aria-current="page">Assistant</button>
+    <button data-view="ticketsView">Tickets</button>
+    <button data-view="draftView">Draft from a message</button>
   </nav>
-</header>
+
+  <div class="model-status"><span id="statusDot" class="dot"></span><span id="statusText">Checking the model…</span></div>
+</aside>
 
 <main>
-  <!-- Chat: streams from POST /api/chat/stream; the model can call ticket tools -->
+  <!-- Assistant: streams from POST /api/chat/stream; the model can call ticket tools -->
   <section id="chatView" class="view active">
-    <div id="messages"></div>
-    <form class="composer" id="chatForm">
-      <textarea id="input" placeholder="Type a message… (Enter to send, Shift+Enter for a new line)" rows="1"></textarea>
-      <button class="btn primary" id="sendBtn" type="submit">Send</button>
-      <button class="btn" id="newChatBtn" type="button" title="Start a new conversation">New chat</button>
-    </form>
-  </section>
-
-  <!-- Tickets: plain REST (GET /api/tickets) with no AI involved, to show access control directly -->
-  <section id="ticketsView" class="view pane">
-    <p class="hint">The tickets this user is allowed to see, straight from SQL Server. Switch user at the top to compare.</p>
-    <div class="row">
-      <button class="btn" id="refreshTicketsBtn">Refresh</button>
-      <button class="btn" id="rlsBtn">Check database Row-Level Security</button>
+    <div id="messages"><div class="thread" id="thread"></div></div>
+    <div class="composer-wrap">
+      <form class="composer" id="chatForm">
+        <textarea id="input" rows="1" placeholder="Describe a problem or ask about a ticket" aria-label="Message"></textarea>
+        <div class="composer-actions">
+          <button class="btn" id="newChatBtn" type="button">New chat</button>
+          <button class="btn primary" id="sendBtn" type="submit">Send</button>
+        </div>
+      </form>
     </div>
-    <div id="rlsResult"></div>
-    <div id="ticketsTable"></div>
   </section>
 
-  <!-- Ticket extractor: POST /api/extract/ticket (structured output), then POST /api/tickets to save -->
-  <section id="extractView" class="view pane">
-    <p class="hint">Paste a messy support message. The model turns it into a structured ticket, and you can save it to the database.</p>
-    <textarea id="ticketInput">Hi team, since this morning I can't connect to the office Wi-Fi from my laptop. It says "authentication failed". I have a presentation at 3pm, please help.</textarea>
-    <div><button class="btn primary" id="extractBtn">Create ticket draft</button></div>
-    <div id="ticketResult"></div>
+  <!-- Tickets: plain REST (GET /api/tickets), no AI involved -->
+  <section id="ticketsView" class="view">
+    <div class="view-head">
+      <h1>Tickets</h1>
+      <p id="ticketsScope">Tickets you are allowed to see, straight from SQL Server.</p>
+    </div>
+    <div class="pane"><div class="pane-inner">
+      <div class="toolbar">
+        <div class="filters" role="group" aria-label="Filter by status" id="filters">
+          <button data-status="" aria-pressed="true">All</button>
+          <button data-status="Open" aria-pressed="false">Open</button>
+          <button data-status="InProgress" aria-pressed="false">In progress</button>
+          <button data-status="Resolved" aria-pressed="false">Resolved</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn" id="rlsBtn">Test database security</button>
+      </div>
+      <div id="rlsResult"></div>
+      <div id="ticketsTable"></div>
+    </div></div>
+  </section>
+
+  <!-- Draft from a message: POST /api/extract/ticket (structured output), then POST /api/tickets -->
+  <section id="draftView" class="view">
+    <div class="view-head">
+      <h1>Draft a ticket from a message</h1>
+      <p>Paste an email or chat message. The assistant pulls out a title, category, priority and next steps for you to check before saving.</p>
+    </div>
+    <div class="pane"><div class="pane-inner">
+      <textarea id="ticketInput" class="draft-input" aria-label="Message to turn into a ticket">Hi team, since this morning I can't connect to the office Wi-Fi from my laptop. It says "authentication failed". I have a presentation at 3pm, please help.</textarea>
+      <div><button class="btn primary" id="extractBtn">Draft ticket</button></div>
+      <div id="ticketResult"></div>
+    </div></div>
   </section>
 </main>
 
@@ -147,17 +319,27 @@
   let currentUser = null;
   let conversationId = null;
   let busy = false;
+  let statusFilter = '';
+  const allDepartments = ['Finance', 'HR', 'IT'];
 
-  // ---------- Health ----------
+  const toolLabels = {
+    get_ticket: 'Looked up a ticket',
+    list_tickets: 'Listed tickets',
+    create_ticket: 'Created a ticket',
+    update_ticket_status: 'Changed a ticket status'
+  };
+  const statusLabels = { Open: 'Open', InProgress: 'In progress', Resolved: 'Resolved', Closed: 'Closed' };
+
+  // ---------- Model health ----------
   async function checkHealth() {
     try {
       const res = await fetch('/api/health/ollama');
       const body = await res.json();
-      if (res.ok && body.status === 'ready') setStatus(true, `${body.configuredModel} ready`);
-      else if (res.ok) setStatus(false, body.hint || 'Model not pulled');
-      else setStatus(false, body.title || 'Ollama not reachable');
+      if (res.ok && body.status === 'ready') setStatus(true, `${body.configuredModel} is ready`);
+      else if (res.ok) setStatus(false, body.hint || 'Model not downloaded');
+      else setStatus(false, 'Ollama is not running');
     } catch {
-      setStatus(false, 'API not reachable');
+      setStatus(false, 'API is not running');
     }
   }
   function setStatus(ok, text) {
@@ -165,18 +347,18 @@
     $('#statusText').textContent = text;
   }
 
-  // ---------- Demo login ----------
+  // ---------- Demo sign-in ----------
   async function loadUsers() {
     try {
       const res = await fetch('/api/dev/users');
       if (!res.ok) throw new Error(await problemText(res));
       const users = await res.json();
       $('#userSelect').innerHTML = users.map(u =>
-        `<option value="${escapeHtml(u.userName)}">${escapeHtml(u.displayName)} (${escapeHtml(u.department)} · ${escapeHtml(u.role)})</option>`).join('');
+        `<option value="${escapeHtml(u.userName)}">${escapeHtml(u.displayName)}, ${escapeHtml(u.department)}</option>`).join('');
       await signIn(users[0].userName);
     } catch (err) {
-      $('#userSelect').innerHTML = '<option>Login unavailable</option>';
-      showChatError('Could not load demo users: ' + err.message);
+      $('#badgeName').textContent = 'Not signed in';
+      $('#badgeScope').textContent = 'Demo users could not be loaded. Check that the API and LocalDB are running.';
     }
   }
 
@@ -190,9 +372,38 @@
     const body = await res.json();
     token = body.token;
     currentUser = body.user;
+    renderBadge();
     resetChat();
-    loadTickets();
     $('#rlsResult').innerHTML = '';
+    $('#ticketResult').innerHTML = '';   // a draft belongs to the user who created it
+    loadTickets();
+  }
+
+  // Tab icon: a chat bubble on the department colour, rebuilt whenever the user changes.
+  const departmentColours = { HR: '#0f766e', Finance: '#4338ca', IT: '#b45309' };
+  function setFavicon(colour) {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>` +
+      `<rect width='32' height='32' rx='7' fill='${colour}'/>` +
+      `<path d='M8 8h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 4v-4H8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z' fill='#fff'/>` +
+      `<circle cx='12' cy='14.5' r='1.6' fill='${colour}'/><circle cx='16' cy='14.5' r='1.6' fill='${colour}'/><circle cx='20' cy='14.5' r='1.6' fill='${colour}'/>` +
+      `</svg>`;
+    $('#favicon').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  function isAgent() { return currentUser?.role === 'SupportAgent'; }
+
+  function renderBadge() {
+    document.documentElement.dataset.dept = currentUser.department;
+    setFavicon(departmentColours[currentUser.department] || '#3d5a80');
+    document.title = `Helpdesk Assistant: ${currentUser.displayName}`;
+    $('#badgeName').textContent = currentUser.displayName;
+    $('#badgeRole').textContent = `${currentUser.role === 'SupportAgent' ? 'IT support agent' : currentUser.role}, ${currentUser.department}`;
+    $('#badgeScope').textContent = isAgent()
+      ? 'Can see and update tickets from every department.'
+      : `Can see ${currentUser.department} tickets only.`;
+    $('#ticketsScope').textContent = isAgent()
+      ? 'All departments. Only IT support agents see this view.'
+      : `${currentUser.department} tickets only. Other departments are hidden by the server and the database.`;
   }
 
   $('#userSelect').addEventListener('change', (e) =>
@@ -203,14 +414,16 @@
     return fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } });
   }
 
-  // ---------- Tabs ----------
-  document.querySelectorAll('.tabs .btn').forEach(tab => tab.addEventListener('click', () => {
-    document.querySelectorAll('.tabs .btn').forEach(t => t.classList.toggle('active', t === tab));
-    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === tab.dataset.view));
-    if (tab.dataset.view === 'ticketsView') loadTickets();
+  // ---------- Navigation ----------
+  document.querySelectorAll('nav button').forEach(item => item.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b === item));
+    document.querySelectorAll('nav button').forEach(b => { if (b === item) b.setAttribute('aria-current', 'page'); });
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === item.dataset.view));
+    if (item.dataset.view === 'ticketsView') loadTickets();
+    if (item.dataset.view === 'chatView') $('#input').focus();
   }));
 
-  // ---------- Rendering helpers ----------
+  // ---------- Helpers ----------
   function escapeHtml(text) {
     return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
@@ -232,41 +445,19 @@
     }).join('');
   }
 
-  function addMessage(role, text) {
-    $('#empty')?.remove();
-    const el = document.createElement('div');
-    el.className = `msg ${role}`;
-    const tools = document.createElement('div');
-    tools.className = 'tools';
-    const body = document.createElement('div');
-    body.textContent = text;
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    el.append(tools, body, meta);
-    $('#messages').append(el);
-    scrollToBottom();
-    return { el, tools, body, meta };
-  }
-
-  function showChatError(message) { addMessage('error', message); }
-
-  function scrollToBottom() {
-    const box = $('#messages');
-    box.scrollTop = box.scrollHeight;
-  }
-
   const seconds = (ms) => ms == null ? '?' : (ms / 1000).toFixed(1) + 's';
-  const formatDate = (value) => new Date(value + (String(value).endsWith('Z') ? '' : 'Z')).toLocaleDateString();
+  const formatDate = (value) =>
+    new Date(value + (String(value).endsWith('Z') ? '' : 'Z')).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
   async function problemText(res) {
-    if (res.status === 401) return 'Not signed in (401). Pick a user at the top.';
-    if (res.status === 403) return 'Not allowed (403).';
+    if (res.status === 401) return 'You are not signed in. Choose a demo user in the sidebar.';
+    if (res.status === 403) return 'Your role is not allowed to do this.';
     try {
       const p = await res.json();
       if (p.errors) return Object.values(p.errors).flat().join(' ');
       return [p.title, p.detail].filter(Boolean).join(' ');
     } catch {
-      return `Request failed (${res.status})`;
+      return `The request failed with status ${res.status}.`;
     }
   }
 
@@ -280,32 +471,66 @@
     return { type, data: data.join('\n') };
   }
 
-  // ---------- Chat (streaming + tool calls) ----------
+  // ---------- Assistant ----------
+  const thread = () => $('#thread');
+  function scrollToBottom() { const box = $('#messages'); box.scrollTop = box.scrollHeight; }
+
+  function addUserTurn(text) {
+    $('#welcome')?.remove();
+    const el = document.createElement('div');
+    el.className = 'turn-user';
+    el.textContent = text;
+    thread().append(el);
+    scrollToBottom();
+  }
+
+  function addAssistantTurn() {
+    $('#welcome')?.remove();
+    const el = document.createElement('div');
+    el.className = 'turn-assistant';
+    el.innerHTML = '<div class="avatar" aria-hidden="true">AI</div><div class="answer"><div class="slips"></div><div class="body"><span class="thinking">Thinking…</span></div><div class="meta"></div></div>';
+    thread().append(el);
+    scrollToBottom();
+    return { el, slips: el.querySelector('.slips'), body: el.querySelector('.body'), meta: el.querySelector('.meta') };
+  }
+
+  function showChatError(message) {
+    $('#welcome')?.remove();
+    const el = document.createElement('div');
+    el.className = 'error-note';
+    el.textContent = message;
+    thread().append(el);
+    scrollToBottom();
+  }
+
   function resetChat() {
     if (conversationId) authFetch(`/api/chat/${conversationId}`, { method: 'DELETE' }).catch(() => {});
     conversationId = null;
-    const name = currentUser ? escapeHtml(currentUser.displayName) : 'there';
-    const dept = currentUser ? escapeHtml(currentUser.department) : '';
-    $('#messages').innerHTML = `
-      <div class="empty" id="empty">
-        <p>Hi ${name}. Ask about your ${dept} tickets, raise a new one, or ask a general IT question.</p>
-        <div class="suggestions">
-          <button class="btn" data-prompt="Show my open tickets.">My open tickets</button>
-          <button class="btn" data-prompt="What is the status of ticket 1004?">Status of ticket 1004</button>
-          <button class="btn" data-prompt="Show me all of Finance's tickets.">Finance's tickets</button>
-          <button class="btn" data-prompt="Please raise a ticket: my laptop cannot connect to the office Wi-Fi. High priority.">Raise a Wi-Fi ticket</button>
-        </div>
+    const first = escapeHtml(currentUser?.displayName.split(' ')[0] ?? 'there');
+    const prompts = isAgent()
+      ? [['List the open tickets across all departments.', 'Everything still open'],
+         ['What is the status of ticket 1004?', 'Finance ticket'],
+         ['Mark ticket 1004 as in progress.', 'Only support agents can do this'],
+         ['How do I reset a user\'s VPN profile?', 'General IT question']]
+      : [['Show my open tickets.', `Open ${escapeHtml(currentUser?.department ?? '')} tickets`],
+         ['What is the status of ticket 1004?', 'A Finance ticket'],
+         ['Show me all of Finance\'s tickets.', 'Try reaching another department'],
+         ['Please raise a ticket: my laptop cannot connect to the office Wi-Fi. High priority.', 'Raise a new ticket']];
+    thread().innerHTML = `
+      <div class="welcome" id="welcome">
+        <h2>Hi ${first}, what do you need help with?</h2>
+        <p>I can look up your tickets, raise new ones and answer general IT questions. I only see what your account is allowed to see.</p>
+        <div class="prompts">${prompts.map(([prompt, hint]) =>
+          `<button data-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}<small>${hint}</small></button>`).join('')}</div>
       </div>`;
-    document.querySelectorAll('[data-prompt]').forEach(b =>
+    thread().querySelectorAll('[data-prompt]').forEach(b =>
       b.addEventListener('click', () => { if (!busy) send(b.dataset.prompt); }));
   }
 
   async function send(text) {
     busy = true; updateButtons();
-    addMessage('user', text);
-    const bubble = addMessage('assistant', '');
-    bubble.body.innerHTML = '<span class="thinking">Thinking…</span>';
-
+    addUserTurn(text);
+    const turn = addAssistantTurn();
     const started = performance.now();
     let firstTokenMs = null;
     let reply = '';
@@ -334,28 +559,30 @@
           if (evt.type === 'tool') {
             const call = JSON.parse(evt.data);
             const args = Object.entries(call.arguments || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
-            const line = document.createElement('div');
-            line.textContent = `→ called ${call.name}(${args})`;
-            bubble.tools.append(line);
+            const slip = document.createElement('div');
+            slip.className = 'slip';
+            slip.innerHTML = `<div>${escapeHtml(toolLabels[call.name] || 'Used a tool')}</div><div class="slip-call">${escapeHtml(call.name)}(${escapeHtml(args)})</div>`;
+            turn.slips.append(slip);
+            scrollToBottom();
           } else if (evt.type === 'token') {
             if (firstTokenMs === null) firstTokenMs = performance.now() - started;
             reply += JSON.parse(evt.data).text;
-            bubble.body.innerHTML = renderMarkdown(reply);
+            turn.body.innerHTML = renderMarkdown(reply);
             scrollToBottom();
           } else if (evt.type === 'done') {
             const d = JSON.parse(evt.data);
             conversationId = d.conversationId;
-            bubble.meta.textContent =
-              `First word ${seconds(firstTokenMs)} · Total ${seconds(performance.now() - started)} · ` +
-              `${d.inputTokens ?? '?'} tokens in / ${d.outputTokens ?? '?'} out`;
+            turn.meta.innerHTML =
+              `<span>First word in ${seconds(firstTokenMs)}</span><span>Done in ${seconds(performance.now() - started)}</span>` +
+              `<span>${d.inputTokens ?? '?'} tokens in, ${d.outputTokens ?? '?'} out</span>`;
           }
         }
       }
-      if (!reply) bubble.body.textContent = '(The model returned an empty answer.)';
+      if (!reply) turn.body.textContent = 'The model returned an empty answer. Try rephrasing the question.';
     } catch (err) {
-      bubble.el.remove();
+      turn.el.remove();
       showChatError(err instanceof TypeError
-        ? 'The connection dropped. Is the API still running, and is Ollama running?'
+        ? 'The connection dropped. Check that the API and Ollama are both running, then try again.'
         : err.message);
       checkHealth();
     } finally {
@@ -394,63 +621,73 @@
   $('#input').addEventListener('input', autoGrow);
   $('#newChatBtn').addEventListener('click', () => { resetChat(); $('#input').focus(); });
 
-  // ---------- Tickets tab (no AI: plain REST) ----------
+  // ---------- Tickets (no AI: plain REST) ----------
   async function loadTickets() {
     if (!token) return;
     const box = $('#ticketsTable');
-    box.innerHTML = '<p class="hint">Loading…</p>';
+    box.innerHTML = '<p class="hint">Loading tickets…</p>';
     try {
-      const res = await authFetch('/api/tickets');
+      const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+      const res = await authFetch('/api/tickets' + query);
       if (!res.ok) throw new Error(await problemText(res));
       const tickets = await res.json();
-      if (tickets.length === 0) { box.innerHTML = '<p class="hint">No tickets visible to this user.</p>'; return; }
-      box.innerHTML = `
-        <table>
-          <thead><tr><th>#</th><th>Title</th><th>Department</th><th>Status</th><th>Priority</th><th>Raised</th></tr></thead>
-          <tbody>${tickets.map(t => `
-            <tr>
-              <td>${t.id}</td>
-              <td>${escapeHtml(t.title)}<div class="hint">${escapeHtml(t.category)} · by ${escapeHtml(t.createdBy)}</div></td>
-              <td>${escapeHtml(t.department)}</td>
-              <td>${escapeHtml(t.status)}</td>
-              <td><span class="badge ${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span></td>
-              <td>${formatDate(t.createdAt)}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>`;
+      if (tickets.length === 0) {
+        box.innerHTML = `<div class="ticket-list"><div class="empty-state">No ${statusFilter ? escapeHtml(statusLabels[statusFilter]).toLowerCase() + ' ' : ''}tickets you can see. Raise one from the Assistant.</div></div>`;
+        return;
+      }
+      box.innerHTML = `<div class="ticket-list">${tickets.map(t => `
+        <div class="ticket p-${escapeHtml(t.priority)}">
+          <div class="ticket-id">#${t.id}</div>
+          <div>
+            <div class="ticket-title">${escapeHtml(t.title)}</div>
+            <div class="ticket-sub">${escapeHtml(t.department)}, ${escapeHtml(t.category)}, raised by ${escapeHtml(t.createdBy)} on ${formatDate(t.createdAt)}</div>
+          </div>
+          <span class="pill s-${escapeHtml(t.status)}">${escapeHtml(statusLabels[t.status] || t.status)}</span>
+          <span class="prio p-${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
+        </div>`).join('')}</div>`;
     } catch (err) {
-      box.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
+      box.innerHTML = `<div class="error-note">${escapeHtml(err.message)}</div>`;
     }
   }
-  $('#refreshTicketsBtn').addEventListener('click', loadTickets);
 
+  document.querySelectorAll('#filters button').forEach(b => b.addEventListener('click', () => {
+    statusFilter = b.dataset.status;
+    document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    loadTickets();
+  }));
+
+  // Runs a query with no WHERE clause and shows which departments SQL Server returned.
   $('#rlsBtn').addEventListener('click', async () => {
     const box = $('#rlsResult');
     try {
       const res = await authFetch('/api/dev/rls-check');
       if (!res.ok) throw new Error(await problemText(res));
       const r = await res.json();
+      const counts = Object.fromEntries(r.visibleToThisUser.map(d => [d.department, d.tickets]));
+      const max = Math.max(1, ...Object.values(counts));
       box.innerHTML = `
-        <div class="card">
-          <div class="label" style="margin-top:0">Signed in as</div><div>${escapeHtml(r.signedInAs)}</div>
-          <div class="label">Query sent to SQL Server</div><pre><code>${escapeHtml(r.query)}</code></pre>
-          <div class="label">Rows SQL Server returned</div>
-          <ul>${r.visibleToThisUser.map(d => `<li>${escapeHtml(d.department)}: ${d.tickets} ticket(s)</li>`).join('')}</ul>
-          <p class="hint" style="margin-top:10px">No WHERE clause, yet other departments are missing: the database itself filtered them.</p>
+        <div class="proof">
+          <h3>SQL Server returned only what ${escapeHtml(currentUser.displayName.split(' ')[0])} is allowed to see</h3>
+          <p>This query has no WHERE clause. Row-Level Security in the database removed the other departments.</p>
+          <pre><code>${escapeHtml(r.query)}</code></pre>
+          <div class="proof-bars">${allDepartments.map(dep => counts[dep]
+            ? `<div class="proof-row"><span>${dep}</span><div class="proof-bar" style="width:${(counts[dep] / max) * 100}%"></div><span>${counts[dep]}</span></div>`
+            : `<div class="proof-row hidden-dept"><span>${dep}</span><div class="proof-bar" style="width:100%"></div><span>hidden</span></div>`).join('')}
+          </div>
         </div>`;
     } catch (err) {
-      box.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
+      box.innerHTML = `<div class="error-note">${escapeHtml(err.message)}</div>`;
     }
   });
 
-  // ---------- Ticket extractor (structured output) + save ----------
+  // ---------- Draft from a message (structured output) + save ----------
   $('#extractBtn').addEventListener('click', async () => {
     const text = $('#ticketInput').value.trim();
     if (!text) return;
     const btn = $('#extractBtn');
     const result = $('#ticketResult');
     btn.disabled = true;
-    result.innerHTML = '<p class="hint">Asking the model for structured JSON…</p>';
+    result.innerHTML = '<p class="hint">Reading the message…</p>';
     const started = performance.now();
 
     try {
@@ -462,24 +699,29 @@
       if (!res.ok) throw new Error(await problemText(res));
       const t = await res.json();
 
-      const actions = (t.actionItems || []).map(a => `<li>${escapeHtml(a)}</li>`).join('') || '<li>None</li>';
+      const actions = (t.actionItems || []).map(a => `<li>${escapeHtml(a)}</li>`).join('') || '<li>No next steps found.</li>';
       result.innerHTML = `
-        <div class="card">
-          <h2>${escapeHtml(t.title || 'Untitled ticket')}</h2>
-          <div class="badges">
-            <span class="badge">${escapeHtml(t.category)}</span>
-            <span class="badge ${escapeHtml(t.priority)}">${escapeHtml(t.priority)} priority</span>
+        <div class="draft">
+          <div class="draft-head">
+            <h3>${escapeHtml(t.title || 'Untitled ticket')}</h3>
+            <div class="draft-tags">
+              <span class="pill">${escapeHtml(t.category)}</span>
+              <span class="pill prio p-${escapeHtml(t.priority)}">${escapeHtml(t.priority)} priority</span>
+            </div>
           </div>
-          <div>${escapeHtml(t.summary)}</div>
-          <div class="label">Action items</div>
-          <ul>${actions}</ul>
-          <div class="row" style="margin-top:14px">
-            <button class="btn primary" id="saveTicketBtn">Save as ticket</button>
-            <span id="saveResult" class="hint"></span>
+          <div class="draft-body">
+            <div>${escapeHtml(t.summary)}</div>
+            <h4>Next steps</h4>
+            <ul>${actions}</ul>
           </div>
-          <details><summary>Raw JSON from the API (${seconds(performance.now() - started)})</summary>
-            <pre><code>${escapeHtml(JSON.stringify(t, null, 2))}</code></pre>
-          </details>
+          <div class="draft-foot">
+            <button class="btn primary" id="saveTicketBtn">Save ticket</button>
+            <span id="saveResult" class="hint">It will be saved under ${escapeHtml(currentUser.department)}.</span>
+            <span class="spacer"></span>
+            <details><summary>JSON returned in ${seconds(performance.now() - started)}</summary>
+              <pre><code>${escapeHtml(JSON.stringify(t, null, 2))}</code></pre>
+            </details>
+          </div>
         </div>`;
 
       $('#saveTicketBtn').addEventListener('click', async (e) => {
@@ -491,14 +733,15 @@
         });
         if (save.ok) {
           const saved = await save.json();
-          $('#saveResult').innerHTML = `<span class="ok-text">Saved as ticket ${saved.id} for the ${escapeHtml(saved.department)} department.</span>`;
+          e.target.textContent = 'Saved';
+          $('#saveResult').innerHTML = `<span class="saved">Saved as ticket #${saved.id} in ${escapeHtml(saved.department)}.</span>`;
         } else {
           $('#saveResult').textContent = await problemText(save);
           e.target.disabled = false;
         }
       });
     } catch (err) {
-      result.innerHTML = `<div class="msg error">${escapeHtml(err.message)}</div>`;
+      result.innerHTML = `<div class="error-note">${escapeHtml(err.message)}</div>`;
     } finally {
       btn.disabled = false;
     }
