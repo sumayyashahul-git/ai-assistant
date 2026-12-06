@@ -21,6 +21,11 @@ internal sealed class LlmUpstreamExceptionHandler(
         {
             HttpRequestException =>
                 (StatusCodes.Status503ServiceUnavailable, "The model server (Ollama) is not reachable."),
+            // Errors from Azure OpenAI (the OpenAI SDK reports HTTP failures as ClientResultException).
+            System.ClientModel.ClientResultException { Status: 429 } =>
+                (StatusCodes.Status503ServiceUnavailable, "The AI service is busy. Try again in a moment."),
+            System.ClientModel.ClientResultException =>
+                (StatusCodes.Status502BadGateway, "The AI service returned an error."),
             SqlException =>
                 (StatusCodes.Status503ServiceUnavailable, "The database is not reachable."),
             TaskCanceledException when !httpContext.RequestAborted.IsCancellationRequested =>

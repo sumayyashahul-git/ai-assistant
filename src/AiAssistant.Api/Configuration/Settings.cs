@@ -14,6 +14,10 @@ public sealed class OllamaSettings
     [Required]
     public string ChatModel { get; set; } = "llama3.2";
 
+    /// <summary>Turns text into vectors for document search: <c>ollama pull nomic-embed-text</c>.</summary>
+    [Required]
+    public string EmbeddingModel { get; set; } = "nomic-embed-text";
+
     /// <summary>Local models can be slow on first load (weights are read into memory), so this is longer than the HttpClient default of 100s.</summary>
     [Range(10, 1800)]
     public int TimeoutSeconds { get; set; } = 300;

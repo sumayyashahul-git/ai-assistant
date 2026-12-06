@@ -5,7 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>AiAssistant.Api</RootNamespace>
-     <UseAppHost>false</UseAppHost>
+    <!-- Run through dotnet.exe (signed) so Windows Smart App Control does not block the unsigned apphost .exe. -->
+    <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,10 +19,18 @@
     <PackageReference Include="Dapper" Version="2.*" />
     <!-- Validates the login token on every request. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.*" />
+    <!-- Cloud provider: Azure OpenAI as IChatClient / IEmbeddingGenerator, with managed identity support. -->
+    <PackageReference Include="Azure.AI.OpenAI" Version="2.*" />
+    <PackageReference Include="Azure.Identity" Version="1.*" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.*-*" />
+    <!-- Reads text from PDF files for document search (RAG). -->
+    <PackageReference Include="PdfPig" Version="0.1.*" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Database\Schema.sql" />
+    <!-- Ship the policy PDFs with the app so the cloud copy can ingest them too. -->
+    <Content Include="Documents\**\*.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

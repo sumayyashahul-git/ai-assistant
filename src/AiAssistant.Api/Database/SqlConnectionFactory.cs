@@ -22,10 +22,11 @@ public sealed class SqlConnectionFactory(DatabaseOptions options, CurrentUser us
         // (Production hardening: @read_only = 1 so nothing later on this connection can change them.)
         await connection.ExecuteAsync(new CommandDefinition(
             """
+            EXEC sp_set_session_context @key = N'UserName', @value = @userName;
             EXEC sp_set_session_context @key = N'Department', @value = @department;
             EXEC sp_set_session_context @key = N'Role', @value = @role;
             """,
-            new { department = user.Department, role = user.Role },
+            new { userName = user.UserName, department = user.Department, role = user.Role },
             cancellationToken: cancellationToken));
 
         return connection;

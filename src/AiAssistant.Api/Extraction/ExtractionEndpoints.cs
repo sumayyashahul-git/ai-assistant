@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using AiAssistant.Api.Chat;
 using AiAssistant.Api.Tickets;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.AI;
@@ -15,7 +16,8 @@ public static class ExtractionEndpoints
     {
         app.MapGroup("/api/extract").WithTags("Extraction")
             .MapPost("/ticket", ExtractTicket)
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting(ChatEndpoints.RateLimitPolicy);
 
         return app;
     }

@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 namespace AiAssistant.Api.Database;
 
 /// <summary>
-/// Development convenience: creates the database if missing and runs Schema.sql (idempotent).
+/// Creates the database if missing (LocalDB) and runs Schema.sql. Every batch is idempotent, so it is safe on every start.
 /// In production, schema changes would go through a migration tool in the deployment pipeline instead.
 /// </summary>
 public static partial class DatabaseInitializer
@@ -19,9 +19,12 @@ public static partial class DatabaseInitializer
             throw new InvalidOperationException($"Database name '{databaseName}' must be letters, digits or underscores.");
         }
 
-        var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" };
-        await using (var connection = new SqlConnection(master.ConnectionString))
+        // Azure SQL: the database is created in the portal and the app usually can't use master,
+        // so only create it when it can't be opened (LocalDB on a fresh machine).
+        if (!await CanOpenAsync(connectionString, cancellationToken))
         {
+            var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" };
+            await using var connection = new SqlConnection(master.ConnectionString);
             await connection.OpenAsync(cancellationToken);
             await connection.ExecuteAsync(new CommandDefinition(
                 $"IF DB_ID(@name) IS NULL CREATE DATABASE [{databaseName}];",
@@ -39,6 +42,20 @@ public static partial class DatabaseInitializer
         }
 
         logger.LogInformation("Database {Database} is ready.", databaseName);
+    }
+
+    private static async Task<bool> CanOpenAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            return true;
+        }
+        catch (SqlException)
+        {
+            return false;
+        }
     }
 
     private static string ReadSchemaScript()

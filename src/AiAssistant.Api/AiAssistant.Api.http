@@ -115,3 +115,48 @@ Authorization: Bearer {{ravi.response.body.$.token}}
 Content-Type: application/json
 
 { "message": "" }
+
+### ===================== Phase 3: policy documents (RAG) =====================
+
+### 18. Policies Ravi can see: company-wide + HR only (no Finance document)
+GET {{host}}/api/documents
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 19. Search only, no model: which passages match and how closely (score 0-1)
+GET {{host}}/api/documents/search?q=my VPN keeps disconnecting
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 20. Ravi searches for a Finance-only rule -> nothing (the Finance PDF is never searched for him)
+GET {{host}}/api/documents/search?q=invoice approval limit
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 21. Sara (Finance) finds it
+GET {{host}}/api/documents/search?q=invoice approval limit
+Authorization: Bearer {{sara.response.body.$.token}}
+
+### 22. RAG answer with sources: the model calls search_policies and cites [1]
+POST {{host}}/api/chat
+Authorization: Bearer {{ravi.response.body.$.token}}
+Content-Type: application/json
+
+{ "message": "How do I request VPN access?" }
+
+### 23. Same Finance question through the AI as Ravi -> "couldn't find it in the policies you can access"
+POST {{host}}/api/chat
+Authorization: Bearer {{ravi.response.body.$.token}}
+Content-Type: application/json
+
+{ "message": "What is the invoice approval limit for the Finance Manager?" }
+
+### ===================== Phase 4: saved chats and rate limiting =====================
+
+### 24. Ravi's saved conversations (newest first)
+GET {{host}}/api/chat
+Authorization: Bearer {{ravi.response.body.$.token}}
+
+### 25. Sara's list never includes Ravi's chats (owner filter + Row-Level Security)
+GET {{host}}/api/chat
+Authorization: Bearer {{sara.response.body.$.token}}
+
+### 26. Which provider and models are in use
+GET {{host}}/api/health/ollama

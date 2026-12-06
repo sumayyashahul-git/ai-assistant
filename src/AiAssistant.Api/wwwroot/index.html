@@ -44,9 +44,11 @@
   /* ---------- Sidebar ---------- */
   aside {
     background: var(--surface); border-right: 1px solid var(--line);
-    display: flex; flex-direction: column; padding: 20px 16px; gap: 22px; min-height: 0;
+    display: flex; flex-direction: column; padding: 16px 14px; gap: 16px; min-height: 0;
+    overflow-y: auto;   /* on short screens the whole sidebar scrolls; nothing gets squashed */
   }
-  .brand { font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  aside > * { flex-shrink: 0; }
+  .brand { font-weight: 600; font-size: 15.5px; display: flex; align-items: center; gap: 10px; padding: 0 4px; }
   .brand-mark {
     width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--accent-ink);
     display: grid; place-items: center; font-family: var(--mono); font-size: 13px; font-weight: 500;
@@ -57,29 +59,45 @@
   .badge-card {
     border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface);
   }
-  .badge-strip { height: 8px; background: var(--accent); transition: background .3s; }
-  .badge-body { padding: 14px 14px 12px; }
-  .badge-name { font-size: 17px; font-weight: 600; line-height: 1.25; }
-  .badge-role { color: var(--muted); font-size: 13.5px; }
+  .badge-strip { height: 6px; background: var(--accent); transition: background .3s; }
+  .badge-body { padding: 12px 12px 10px; }
+  .badge-name { font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .badge-role { color: var(--muted); font-size: 13px; }
   .badge-scope {
-    margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft);
-    font-size: 13px; color: var(--ink); transition: background .3s;
+    margin-top: 8px; padding: 6px 9px; border-radius: 7px; background: var(--accent-soft);
+    font-size: 12.5px; line-height: 1.4; color: var(--ink); transition: background .3s;
   }
-  .badge-switch { display: block; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .badge-switch { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .badge-switch select {
-    display: block; width: 100%; margin-top: 4px; padding: 7px 8px; border-radius: 8px;
-    border: 1px solid var(--line); background: var(--sunken);
+    display: block; width: 100%; margin-top: 3px; padding: 6px 8px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--sunken); font-size: 13px;
   }
 
   nav { display: flex; flex-direction: column; gap: 2px; }
   nav button {
-    text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px;
-    cursor: pointer; color: var(--muted); font-weight: 500;
+    text-align: left; background: none; border: 0; padding: 7px 10px; border-radius: 8px;
+    cursor: pointer; color: var(--muted); font-weight: 500; font-size: 14.5px;
   }
   nav button:hover { background: var(--sunken); color: var(--ink); }
   nav button[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
 
-  .model-status { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+  .recent { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .recent-head { font-size: 12.5px; color: var(--muted); padding: 0 10px 4px; }
+  .recent-item { display: flex; align-items: center; border-radius: 8px; }
+  .recent-item:hover, .recent-item.current { background: var(--sunken); }
+  .recent-item.current { box-shadow: inset 2px 0 0 var(--accent); }
+  .recent-item button.open {
+    flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 7px 10px; cursor: pointer;
+    font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink);
+  }
+  .recent-item button.remove {
+    background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px 8px; font-size: 15px;
+    opacity: 0; border-radius: 6px;
+  }
+  .recent-item:hover button.remove, .recent-item button.remove:focus-visible { opacity: 1; }
+  .recent-item button.remove:hover { color: var(--danger); }
+  .recent-empty { font-size: 13px; color: var(--muted); padding: 2px 10px; }
+  .model-status { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 10px 6px 0; border-top: 1px solid var(--line); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.ok { background: var(--ok); }
   .dot.bad { background: var(--danger); }
@@ -201,6 +219,40 @@
   .proof-row.hidden-dept { color: var(--muted); }
   .proof-row.hidden-dept .proof-bar { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
 
+  /* Sources under an answer */
+  .sources { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .sources-head { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .source { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); margin-bottom: 6px; }
+  .source summary { list-style: none; cursor: pointer; padding: 7px 10px; display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
+  .source summary::-webkit-details-marker { display: none; }
+  .source-num { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .source-title { flex: 1; }
+  .source p { margin: 0; padding: 0 10px 10px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .link-btn { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 13px; padding: 2px 4px; text-decoration: underline; }
+
+  /* Policies */
+  .doc-list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .doc { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .doc:last-child { border-bottom: 0; }
+  .doc-title { font-weight: 500; }
+  .doc-sub { font-size: 12.5px; color: var(--muted); }
+  .audience { font-size: 12.5px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .audience.restricted { border-color: var(--accent); color: var(--accent); }
+  .search-row { display: flex; gap: 8px; }
+  .search-row input {
+    flex: 1; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink); font: inherit;
+  }
+  .search-row input:focus { outline: none; border-color: var(--accent); }
+  .hit { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .hit-head { display: flex; gap: 10px; align-items: center; font-size: 13.5px; }
+  .hit-head strong { flex: 1; font-weight: 500; }
+  .score { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .score-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+  .score-bar span { display: block; height: 100%; background: var(--accent); }
+  .hit p { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+  h2.section { font-size: 16px; margin: 8px 0 0; font-weight: 600; }
+
   /* Draft from message */
   .draft-input {
     width: 100%; min-height: 120px; resize: vertical; padding: 12px 14px; border-radius: 12px;
@@ -256,8 +308,14 @@
   <nav aria-label="Sections">
     <button data-view="chatView" aria-current="page">Assistant</button>
     <button data-view="ticketsView">Tickets</button>
+    <button data-view="policiesView">Policies</button>
     <button data-view="draftView">Draft from a message</button>
   </nav>
+
+  <section class="recent" aria-label="Recent chats">
+    <div class="recent-head">Recent chats</div>
+    <div id="recentList"><div class="recent-empty">No saved chats yet.</div></div>
+  </section>
 
   <div class="model-status"><span id="statusDot" class="dot"></span><span id="statusText">Checking the model…</span></div>
 </aside>
@@ -299,6 +357,24 @@
     </div></div>
   </section>
 
+  <!-- Policies: the documents the assistant can search (RAG), and a search tester -->
+  <section id="policiesView" class="view">
+    <div class="view-head">
+      <h1>Policies</h1>
+      <p id="policiesScope">The IT policy documents the assistant can read for you.</p>
+    </div>
+    <div class="pane"><div class="pane-inner">
+      <div id="docList"></div>
+      <h2 class="section">Test the search</h2>
+      <p class="hint">This runs only the search step, without the model, so you can see which passages the assistant would read and how closely each one matches.</p>
+      <form class="search-row" id="searchForm">
+        <input id="searchInput" placeholder="For example: my VPN keeps disconnecting" aria-label="Search the policies">
+        <button class="btn primary" type="submit">Search</button>
+      </form>
+      <div id="searchResults" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div></div>
+  </section>
+
   <!-- Draft from a message: POST /api/extract/ticket (structured output), then POST /api/tickets -->
   <section id="draftView" class="view">
     <div class="view-head">
@@ -326,7 +402,8 @@
     get_ticket: 'Looked up a ticket',
     list_tickets: 'Listed tickets',
     create_ticket: 'Created a ticket',
-    update_ticket_status: 'Changed a ticket status'
+    update_ticket_status: 'Changed a ticket status',
+    search_policies: 'Searched the policies'
   };
   const statusLabels = { Open: 'Open', InProgress: 'In progress', Resolved: 'Resolved', Closed: 'Closed' };
 
@@ -335,7 +412,10 @@
     try {
       const res = await fetch('/api/health/ollama');
       const body = await res.json();
-      if (res.ok && body.status === 'ready') setStatus(true, `${body.configuredModel} is ready`);
+      if (res.ok && body.status === 'ready')
+        setStatus(true, body.provider && body.provider !== 'Ollama'
+          ? `${body.configuredModel} on ${body.provider} is ready`
+          : `${body.configuredModel} is ready`);
       else if (res.ok) setStatus(false, body.hint || 'Model not downloaded');
       else setStatus(false, 'Ollama is not running');
     } catch {
@@ -376,7 +456,10 @@
     resetChat();
     $('#rlsResult').innerHTML = '';
     $('#ticketResult').innerHTML = '';   // a draft belongs to the user who created it
+    $('#searchResults').innerHTML = '';
     loadTickets();
+    loadDocuments();
+    loadRecent();
   }
 
   // Tab icon: a chat bubble on the department colour, rebuilt whenever the user changes.
@@ -401,6 +484,9 @@
     $('#badgeScope').textContent = isAgent()
       ? 'Can see and update tickets from every department.'
       : `Can see ${currentUser.department} tickets only.`;
+    $('#policiesScope').textContent = isAgent()
+      ? 'Every policy, including department-only documents.'
+      : `Company-wide policies plus ${currentUser.department}-only documents. Other departments' documents are never searched.`;
     $('#ticketsScope').textContent = isAgent()
       ? 'All departments. Only IT support agents see this view.'
       : `${currentUser.department} tickets only. Other departments are hidden by the server and the database.`;
@@ -420,6 +506,7 @@
     document.querySelectorAll('nav button').forEach(b => { if (b === item) b.setAttribute('aria-current', 'page'); });
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === item.dataset.view));
     if (item.dataset.view === 'ticketsView') loadTickets();
+    if (item.dataset.view === 'policiesView') loadDocuments();
     if (item.dataset.view === 'chatView') $('#input').focus();
   }));
 
@@ -452,6 +539,7 @@
   async function problemText(res) {
     if (res.status === 401) return 'You are not signed in. Choose a demo user in the sidebar.';
     if (res.status === 403) return 'Your role is not allowed to do this.';
+    if (res.status === 429) return 'You have sent a lot of requests in the last minute. Wait a moment, then try again.';
     try {
       const p = await res.json();
       if (p.errors) return Object.values(p.errors).flat().join(' ');
@@ -504,22 +592,22 @@
   }
 
   function resetChat() {
-    if (conversationId) authFetch(`/api/chat/${conversationId}`, { method: 'DELETE' }).catch(() => {});
-    conversationId = null;
+    conversationId = null;   // the previous chat stays saved under Recent chats
+    markCurrent();
     const first = escapeHtml(currentUser?.displayName.split(' ')[0] ?? 'there');
     const prompts = isAgent()
       ? [['List the open tickets across all departments.', 'Everything still open'],
-         ['What is the status of ticket 1004?', 'Finance ticket'],
+         ['What is the invoice approval limit for the Finance Manager?', 'Finance-only policy'],
          ['Mark ticket 1004 as in progress.', 'Only support agents can do this'],
-         ['How do I reset a user\'s VPN profile?', 'General IT question']]
-      : [['Show my open tickets.', `Open ${escapeHtml(currentUser?.department ?? '')} tickets`],
-         ['What is the status of ticket 1004?', 'A Finance ticket'],
-         ['Show me all of Finance\'s tickets.', 'Try reaching another department'],
+         ['A user\'s VPN keeps disconnecting. What should they check?', 'Answer from the VPN policy']]
+      : [['How do I request VPN access?', 'Answer from the VPN policy, with sources'],
+         ['What is the invoice approval limit for the Finance Manager?', 'A Finance-only policy'],
+         ['Show my open tickets.', `Open ${escapeHtml(currentUser?.department ?? '')} tickets`],
          ['Please raise a ticket: my laptop cannot connect to the office Wi-Fi. High priority.', 'Raise a new ticket']];
     thread().innerHTML = `
       <div class="welcome" id="welcome">
         <h2>Hi ${first}, what do you need help with?</h2>
-        <p>I can look up your tickets, raise new ones and answer general IT questions. I only see what your account is allowed to see.</p>
+        <p>I can answer from the IT policies, look up your tickets and raise new ones. I only see what your account is allowed to see.</p>
         <div class="prompts">${prompts.map(([prompt, hint]) =>
           `<button data-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}<small>${hint}</small></button>`).join('')}</div>
       </div>`;
@@ -569,9 +657,13 @@
             reply += JSON.parse(evt.data).text;
             turn.body.innerHTML = renderMarkdown(reply);
             scrollToBottom();
+          } else if (evt.type === 'sources') {
+            renderSources(turn.el.querySelector('.answer'), JSON.parse(evt.data));
+            scrollToBottom();
           } else if (evt.type === 'done') {
             const d = JSON.parse(evt.data);
             conversationId = d.conversationId;
+            loadRecent();
             turn.meta.innerHTML =
               `<span>First word in ${seconds(firstTokenMs)}</span><span>Done in ${seconds(performance.now() - started)}</span>` +
               `<span>${d.inputTokens ?? '?'} tokens in, ${d.outputTokens ?? '?'} out</span>`;
@@ -620,6 +712,147 @@
   }
   $('#input').addEventListener('input', autoGrow);
   $('#newChatBtn').addEventListener('click', () => { resetChat(); $('#input').focus(); });
+
+  // ---------- Recent chats (saved in SQL Server) ----------
+  let recent = [];
+
+  async function loadRecent() {
+    if (!token) return;
+    try {
+      const res = await authFetch('/api/chat');
+      if (!res.ok) return;
+      recent = await res.json();
+      renderRecent();
+    } catch { /* the list is a convenience; ignore failures */ }
+  }
+
+  function renderRecent() {
+    const box = $('#recentList');
+    if (recent.length === 0) { box.innerHTML = '<div class="recent-empty">No saved chats yet.</div>'; return; }
+    box.innerHTML = recent.slice(0, 8).map(c => `
+      <div class="recent-item ${c.id === conversationId ? 'current' : ''}" data-id="${c.id}">
+        <button class="open" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</button>
+        <button class="remove" aria-label="Delete chat: ${escapeHtml(c.title)}">&times;</button>
+      </div>`).join('');
+    box.querySelectorAll('.recent-item').forEach(item => {
+      item.querySelector('.open').addEventListener('click', () => openConversation(item.dataset.id));
+      item.querySelector('.remove').addEventListener('click', () => deleteConversation(item.dataset.id));
+    });
+  }
+
+  function markCurrent() {
+    document.querySelectorAll('.recent-item').forEach(i => i.classList.toggle('current', i.dataset.id === conversationId));
+  }
+
+  async function openConversation(id) {
+    if (busy) return;
+    const res = await authFetch(`/api/chat/${id}`);
+    if (!res.ok) { showChatError(await problemText(res)); return; }
+    const history = await res.json();
+    conversationId = id;
+    thread().innerHTML = '';
+    for (const m of history.messages) {
+      if (m.role === 'user') addUserTurn(m.text);
+      else {
+        const turn = addAssistantTurn();
+        turn.body.innerHTML = renderMarkdown(m.text);
+      }
+    }
+    if (history.messages.length === 0) resetChat();
+    markCurrent();
+    document.querySelector('nav button[data-view="chatView"]').click();
+  }
+
+  async function deleteConversation(id) {
+    const res = await authFetch(`/api/chat/${id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) { showChatError(await problemText(res)); return; }
+    if (id === conversationId) resetChat();
+    loadRecent();
+  }
+
+  // ---------- Sources and documents (RAG) ----------
+  function renderSources(container, sources) {
+    if (!sources.length) return;
+    const box = document.createElement('div');
+    box.className = 'sources';
+    box.innerHTML = `<div class="sources-head">Passages the assistant read (${sources.length}). Check important details against the document.</div>` + sources.map(src => `
+      <details class="source">
+        <summary>
+          <span class="source-num">[${src.number}]</span>
+          <span class="source-title">${escapeHtml(src.title)}, page ${src.page}</span>
+          <button class="link-btn" type="button" data-doc="${src.documentId}" data-page="${src.page}">Open PDF</button>
+        </summary>
+        <p>${escapeHtml(src.excerpt)}</p>
+      </details>`).join('');
+    box.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      openPdf(b.dataset.doc, b.dataset.page);
+    }));
+    container.insertBefore(box, container.querySelector('.meta'));
+  }
+
+  // The PDF endpoint needs the login token, so fetch it and open it as a local blob.
+  async function openPdf(documentId, page) {
+    const tab = window.open('', '_blank');
+    const res = await authFetch(`/api/documents/${documentId}/file`);
+    if (!res.ok) { tab?.close(); showChatError(await problemText(res)); return; }
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url + (page ? `#page=${page}` : '');
+  }
+
+  async function loadDocuments() {
+    if (!token) return;
+    const box = $('#docList');
+    box.innerHTML = '<p class="hint">Loading policies…</p>';
+    try {
+      const res = await authFetch('/api/documents');
+      if (!res.ok) throw new Error(await problemText(res));
+      const docs = await res.json();
+      if (docs.length === 0) {
+        box.innerHTML = '<div class="doc-list"><div class="empty-state">No policies are loaded yet. Check that nomic-embed-text is pulled, then restart the API.</div></div>';
+        return;
+      }
+      box.innerHTML = `<div class="doc-list">${docs.map(d => `
+        <div class="doc">
+          <div>
+            <div class="doc-title">${escapeHtml(d.title)}</div>
+            <div class="doc-sub">${d.pages} page${d.pages === 1 ? '' : 's'}, split into ${d.chunks} searchable passage${d.chunks === 1 ? '' : 's'}</div>
+          </div>
+          <span class="audience ${d.department ? 'restricted' : ''}">${d.department ? escapeHtml(d.department) + ' only' : 'Everyone'}</span>
+          <button class="link-btn" data-doc="${d.id}">Open PDF</button>
+        </div>`).join('')}</div>`;
+      box.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', () => openPdf(b.dataset.doc)));
+    } catch (err) {
+      box.innerHTML = `<div class="error-note">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  $('#searchForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('#searchInput').value.trim();
+    const box = $('#searchResults');
+    if (!q) return;
+    box.innerHTML = '<p class="hint">Searching…</p>';
+    try {
+      const res = await authFetch('/api/documents/search?q=' + encodeURIComponent(q));
+      if (!res.ok) throw new Error(await problemText(res));
+      const hits = await res.json();
+      box.innerHTML = hits.length === 0
+        ? '<p class="hint">Nothing matched closely enough in the documents you can see.</p>'
+        : hits.map(h => `
+          <div class="hit">
+            <div class="hit-head">
+              <strong>${escapeHtml(h.title)}, page ${h.page}</strong>
+              <span class="score" title="Cosine similarity between the question and this passage">
+                <span class="score-bar"><span style="width:${Math.round(h.score * 100)}%"></span></span>${h.score.toFixed(2)}
+              </span>
+            </div>
+            <p>${escapeHtml(h.content)}</p>
+          </div>`).join('');
+    } catch (err) {
+      box.innerHTML = `<div class="error-note">${escapeHtml(err.message)}</div>`;
+    }
+  });
 
   // ---------- Tickets (no AI: plain REST) ----------
   async function loadTickets() {

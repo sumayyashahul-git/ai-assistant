@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 using AiAssistant.Api.Chat;
 using AiAssistant.Api.Configuration;
 using AiAssistant.Api.Database;
@@ -6,7 +8,11 @@ using AiAssistant.Api.Extraction;
 using AiAssistant.Api.Health;
 using AiAssistant.Api.Identity;
 using AiAssistant.Api.Infrastructure;
+using AiAssistant.Api.Knowledge;
 using AiAssistant.Api.Tickets;
+using Azure;
+using Azure.AI.OpenAI;
+using Azure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -28,13 +34,16 @@ builder.Services.AddOptions<AssistantSettings>()
 
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection(JwtSettings.SectionName));
 
+var features = builder.Configuration.GetSection(FeatureSettings.SectionName).Get<FeatureSettings>() ?? new FeatureSettings();
+var rateLimits = builder.Configuration.GetSection(RateLimitSettings.SectionName).Get<RateLimitSettings>() ?? new RateLimitSettings();
+
 var connectionString = builder.Configuration.GetConnectionString("AiAssistant")
     ?? throw new InvalidOperationException("Connection string 'AiAssistant' is missing from appsettings.json.");
 builder.Services.AddSingleton(new DatabaseOptions(connectionString));
 
 // ---- Authentication: who is calling? ----
-// Development uses locally signed demo tokens (see Dev/DevEndpoints.cs).
-// Production would swap this for Entra ID: AddMicrosoftIdentityWebApi(...).
+// The demo uses locally signed tokens for fictional users (see Dev/DevEndpoints.cs).
+// A real company deployment would swap this for Entra ID: AddMicrosoftIdentityWebApi(...).
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -53,34 +62,89 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 
-// ---- Data access and AI tools (scoped: one per request, tied to the signed-in user) ----
-builder.Services.AddScoped<SqlConnectionFactory>();
-builder.Services.AddScoped<TicketRepository>();
-builder.Services.AddScoped<TicketTools>();
-
-// ---- Ollama client ----
-// Registered as its concrete type for Ollama-specific calls (listing/pulling models).
-// One long-lived HttpClient for a singleton is fine; it is not recreated per request.
-builder.Services.AddSingleton(sp =>
+// ---- Rate limiting: each user gets N model calls per minute ----
+// Stops one user (or a script) from running up a cloud AI bill or starving everyone else of a local model.
+builder.Services.AddRateLimiter(options =>
 {
-    var settings = sp.GetRequiredService<IOptions<OllamaSettings>>().Value;
-    var http = new HttpClient
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(ChatEndpoints.RateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirstValue(AppClaims.UserName)
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimits.AiRequestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.OnRejected = async (context, cancellationToken) =>
     {
-        BaseAddress = new Uri(settings.Endpoint),
-        Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds)
+        context.HttpContext.Response.ContentType = "application/problem+json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            status = 429,
+            title = "Too many requests.",
+            detail = $"You can send {rateLimits.AiRequestsPerMinute} AI requests per minute. Wait a moment and try again."
+        }, cancellationToken);
     };
-    return new OllamaApiClient(http, settings.ChatModel);
 });
 
-// ---- Provider-agnostic chat pipeline ----
-// The rest of the app depends only on IChatClient. Swapping Ollama for Azure OpenAI or Claude later
-// means changing this one registration, not the endpoints.
-// Each Use* call wraps the client in middleware, like ASP.NET Core middleware around a request.
-builder.Services.AddChatClient(sp => sp.GetRequiredService<OllamaApiClient>())
-    .UseFunctionInvocation()   // runs the C# tools the model asks for (Tickets/TicketTools.cs)
-    .UseLogging();             // logs every model call; set "Microsoft.Extensions.AI" to Trace to see full prompts
+// ---- Data access and AI tools (scoped: one per request, tied to the signed-in user) ----
+builder.Services.AddScoped<SqlConnectionFactory>();
+builder.Services.AddScoped<ConversationStore>();
+builder.Services.AddScoped<TicketRepository>();
+builder.Services.AddScoped<TicketTools>();
+builder.Services.AddScoped<PolicySearch>();
+builder.Services.AddScoped<PolicyTools>();
+builder.Services.AddSingleton<DocumentIngestor>();
 
-builder.Services.AddSingleton<ConversationStore>();
+// ---- AI provider: Ollama locally, Azure OpenAI in the cloud ----
+// Everything else depends only on IChatClient and IEmbeddingGenerator, so switching provider is a
+// configuration change ("AI:Provider"), not a code change.
+var ai = builder.Configuration.GetSection(AiSettings.SectionName).Get<AiSettings>() ?? new AiSettings();
+var ollama = builder.Configuration.GetSection(OllamaSettings.SectionName).Get<OllamaSettings>() ?? new OllamaSettings();
+
+// The Ollama client is always registered (the health check uses it); it only makes calls when Ollama is the provider.
+builder.Services.AddSingleton(_ => new OllamaApiClient(
+    new HttpClient { BaseAddress = new Uri(ollama.Endpoint), Timeout = TimeSpan.FromSeconds(ollama.TimeoutSeconds) },
+    ollama.ChatModel));
+
+ChatClientBuilder chatPipeline;
+if (ai.Provider == AiProvider.AzureOpenAI)
+{
+    var azure = builder.Configuration.GetSection(AzureOpenAISettings.SectionName).Get<AzureOpenAISettings>() ?? new AzureOpenAISettings();
+    if (!Uri.TryCreate(azure.Endpoint, UriKind.Absolute, out var endpoint))
+    {
+        throw new InvalidOperationException("AzureOpenAI:Endpoint must be set when AI:Provider is AzureOpenAI.");
+    }
+
+    // With no API key, DefaultAzureCredential uses the App Service's managed identity: no secret to store or leak.
+    var azureClient = string.IsNullOrWhiteSpace(azure.ApiKey)
+        ? new AzureOpenAIClient(endpoint, new DefaultAzureCredential())
+        : new AzureOpenAIClient(endpoint, new AzureKeyCredential(azure.ApiKey));
+
+    builder.Services.AddSingleton(new AiModelInfo(AiProvider.AzureOpenAI, azure.ChatDeployment,
+        $"azure:{azure.EmbeddingDeployment}", DocumentPrefix: "", QueryPrefix: ""));
+    builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(
+        azureClient.GetEmbeddingClient(azure.EmbeddingDeployment).AsIEmbeddingGenerator());
+    chatPipeline = builder.Services.AddChatClient(azureClient.GetChatClient(azure.ChatDeployment).AsIChatClient());
+}
+else
+{
+    // nomic-embed-text was trained with these task prefixes; using them improves search quality.
+    builder.Services.AddSingleton(new AiModelInfo(AiProvider.Ollama, ollama.ChatModel,
+        $"ollama:{ollama.EmbeddingModel}", DocumentPrefix: "search_document: ", QueryPrefix: "search_query: "));
+    builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(_ => new OllamaApiClient(
+        new HttpClient { BaseAddress = new Uri(ollama.Endpoint), Timeout = TimeSpan.FromSeconds(ollama.TimeoutSeconds) },
+        ollama.EmbeddingModel));
+    chatPipeline = builder.Services.AddChatClient(sp => sp.GetRequiredService<OllamaApiClient>());
+}
+
+// Each Use* call wraps the client in middleware, like ASP.NET Core middleware around a request.
+chatPipeline
+    .UseFunctionInvocation()   // runs the C# tools the model asks for (TicketTools, PolicyTools)
+    .UseLogging();             // logs every model call; set "Microsoft.Extensions.AI" to Trace to see full prompts
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<LlmUpstreamExceptionHandler>();
@@ -94,16 +158,38 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();    // after authentication, so limits are per signed-in user
 
 app.MapHealthEndpoints();
 app.MapChatEndpoints();
 app.MapExtractionEndpoints();
 app.MapTicketEndpoints();
 
-if (app.Environment.IsDevelopment())
+var documentsRoot = Path.Combine(app.Environment.ContentRootPath, "Documents");
+app.MapDocumentEndpoints(documentsRoot);
+
+if (features.InitializeDatabase)
 {
-    // Creates the LocalDB database, tables, demo data and Row-Level Security policy if missing.
+    // Creates or upgrades tables, demo data and Row-Level Security policies. Every step is idempotent.
     await DatabaseInitializer.InitializeAsync(connectionString, app.Logger);
+}
+
+if (features.IngestDocuments)
+{
+    // Reads Documents/**/*.pdf, chunks and embeds them. Skips files that are unchanged for the current model.
+    // If the embedding model isn't available, the app still starts; only policy search is unavailable.
+    try
+    {
+        await app.Services.GetRequiredService<DocumentIngestor>().IngestFolderAsync(documentsRoot);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        app.Logger.LogWarning(ex, "Policy documents were not ingested. With Ollama, run: ollama pull {Model}", ollama.EmbeddingModel);
+    }
+}
+
+if (features.DemoLogin)
+{
     app.MapDevEndpoints();
 }
 

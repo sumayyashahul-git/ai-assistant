@@ -56,6 +56,17 @@ public sealed class Conversation
         }
     }
 
+    /// <summary>Puts back history loaded from the database (already trimmed when it was saved).</summary>
+    public void Restore(IEnumerable<ChatMessage> history)
+    {
+        lock (_gate)
+        {
+            _history.Clear();
+            _history.AddRange(history);
+            Trim();
+        }
+    }
+
     public IReadOnlyList<ChatMessage> GetHistory()
     {
         lock (_gate)

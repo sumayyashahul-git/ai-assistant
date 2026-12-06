@@ -1,3 +1,5 @@
+using AiAssistant.Api.Knowledge;
+
 namespace AiAssistant.Api.Chat;
 
 // Named Ask*/History* on purpose: Microsoft.Extensions.AI already has ChatResponse and
@@ -11,7 +13,8 @@ public sealed record AskResponse(
     string? Model,
     long? InputTokens,
     long? OutputTokens,
-    long ElapsedMs);
+    long ElapsedMs,
+    IReadOnlyList<PolicySource> Sources);
 
 public sealed record HistoryMessage(string Role, string Text);
 

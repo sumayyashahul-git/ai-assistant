@@ -74,3 +74,112 @@ EXEC('CREATE SECURITY POLICY Security.TicketPolicy
     ADD BLOCK PREDICATE Security.fn_TicketAccess(Department) ON dbo.Tickets AFTER UPDATE
     WITH (STATE = ON)');
 GO
+
+-- ===================== Phase 3: policy documents for RAG =====================
+
+-- Department NULL = visible to everyone. Otherwise only that department (and IT support agents).
+IF OBJECT_ID('dbo.Documents') IS NULL
+CREATE TABLE dbo.Documents
+(
+    Id          int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_Documents PRIMARY KEY,
+    FileName    nvarchar(260) NOT NULL CONSTRAINT UQ_Documents_FileName UNIQUE,
+    Title       nvarchar(200) NOT NULL,
+    Department  nvarchar(50)  NULL,
+    ContentHash char(64)      NOT NULL,
+    Pages       int           NOT NULL,
+    IngestedAt  datetime2(0)  NOT NULL CONSTRAINT DF_Documents_IngestedAt DEFAULT sysutcdatetime()
+);
+GO
+
+-- Which embedding model produced the vectors. Vectors from different models can't be compared,
+-- so switching model (e.g. Ollama -> Azure OpenAI) re-embeds every document.
+IF COL_LENGTH('dbo.Documents', 'EmbeddingModel') IS NULL
+ALTER TABLE dbo.Documents ADD EmbeddingModel nvarchar(100) NOT NULL
+    CONSTRAINT DF_Documents_EmbeddingModel DEFAULT N'ollama:nomic-embed-text';
+GO
+
+-- One row per searchable piece of text. Department is copied from the document so
+-- Row-Level Security can filter chunks directly, without a join.
+-- Embedding = the chunk's meaning as 768 numbers (float32), stored as bytes.
+IF OBJECT_ID('dbo.DocumentChunks') IS NULL
+CREATE TABLE dbo.DocumentChunks
+(
+    Id          int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DocumentChunks PRIMARY KEY,
+    DocumentId  int            NOT NULL CONSTRAINT FK_DocumentChunks_Documents REFERENCES dbo.Documents(Id) ON DELETE CASCADE,
+    Department  nvarchar(50)   NULL,
+    PageNumber  int            NOT NULL,
+    ChunkIndex  int            NOT NULL,
+    Content     nvarchar(max)  NOT NULL,
+    Embedding   varbinary(max) NOT NULL
+);
+GO
+
+IF OBJECT_ID('Security.fn_DocumentAccess') IS NULL
+EXEC('CREATE FUNCTION Security.fn_DocumentAccess(@Department nvarchar(50))
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS AccessGranted
+    WHERE @Department IS NULL
+       OR @Department = CAST(SESSION_CONTEXT(N''Department'') AS nvarchar(50))
+       OR CAST(SESSION_CONTEXT(N''Role'') AS nvarchar(50)) = N''SupportAgent''');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'DocumentPolicy')
+EXEC('CREATE SECURITY POLICY Security.DocumentPolicy
+    ADD FILTER PREDICATE Security.fn_DocumentAccess(Department) ON dbo.Documents,
+    ADD FILTER PREDICATE Security.fn_DocumentAccess(Department) ON dbo.DocumentChunks
+    WITH (STATE = ON)');
+GO
+
+-- ===================== Phase 4: saved conversations =====================
+
+IF OBJECT_ID('dbo.Conversations') IS NULL
+CREATE TABLE dbo.Conversations
+(
+    Id        uniqueidentifier NOT NULL CONSTRAINT PK_Conversations PRIMARY KEY,
+    Owner     nvarchar(50)     NOT NULL,
+    Title     nvarchar(200)    NOT NULL,
+    CreatedAt datetime2(0)     NOT NULL CONSTRAINT DF_Conversations_CreatedAt DEFAULT sysutcdatetime(),
+    UpdatedAt datetime2(0)     NOT NULL CONSTRAINT DF_Conversations_UpdatedAt DEFAULT sysutcdatetime(),
+    INDEX IX_Conversations_Owner_UpdatedAt (Owner, UpdatedAt DESC)
+);
+GO
+
+-- Each message is stored as JSON in Microsoft.Extensions.AI's own format, so tool calls and
+-- tool results survive a restart exactly as the model produced them.
+IF OBJECT_ID('dbo.ConversationMessages') IS NULL
+CREATE TABLE dbo.ConversationMessages
+(
+    ConversationId uniqueidentifier NOT NULL CONSTRAINT FK_ConversationMessages_Conversations
+                   REFERENCES dbo.Conversations(Id) ON DELETE CASCADE,
+    Sequence       int           NOT NULL,
+    Owner          nvarchar(50)  NOT NULL,
+    Role           nvarchar(20)  NOT NULL,
+    MessageJson    nvarchar(max) NOT NULL,
+    CONSTRAINT PK_ConversationMessages PRIMARY KEY (ConversationId, Sequence)
+);
+GO
+
+-- Conversations are private: only the user who owns them can read or write them.
+-- Not even IT support agents can read other people's chats.
+IF OBJECT_ID('Security.fn_OwnerAccess') IS NULL
+EXEC('CREATE FUNCTION Security.fn_OwnerAccess(@Owner nvarchar(50))
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS AccessGranted
+    WHERE @Owner = CAST(SESSION_CONTEXT(N''UserName'') AS nvarchar(50))');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'ConversationPolicy')
+EXEC('CREATE SECURITY POLICY Security.ConversationPolicy
+    ADD FILTER PREDICATE Security.fn_OwnerAccess(Owner) ON dbo.Conversations,
+    ADD BLOCK PREDICATE Security.fn_OwnerAccess(Owner) ON dbo.Conversations AFTER INSERT,
+    ADD BLOCK PREDICATE Security.fn_OwnerAccess(Owner) ON dbo.Conversations AFTER UPDATE,
+    ADD FILTER PREDICATE Security.fn_OwnerAccess(Owner) ON dbo.ConversationMessages,
+    ADD BLOCK PREDICATE Security.fn_OwnerAccess(Owner) ON dbo.ConversationMessages AFTER INSERT
+    WITH (STATE = ON)');
+GO

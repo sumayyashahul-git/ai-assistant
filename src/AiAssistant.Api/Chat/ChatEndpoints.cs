@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AiAssistant.Api.Configuration;
 using AiAssistant.Api.Identity;
+using AiAssistant.Api.Knowledge;
 using AiAssistant.Api.Tickets;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.AI;
@@ -13,6 +14,8 @@ namespace AiAssistant.Api.Chat;
 
 public static class ChatEndpoints
 {
+    public const string RateLimitPolicy = "ai";
+
     private const int MaxMessageLength = 8_000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -20,21 +23,25 @@ public static class ChatEndpoints
     {
         var group = app.MapGroup("/api/chat").WithTags("Chat").RequireAuthorization();
 
-        group.MapPost("/", Ask);
-        group.MapPost("/stream", AskStreaming);
+        // Model calls are the expensive part, so only these are rate limited per user.
+        group.MapPost("/", Ask).RequireRateLimiting(RateLimitPolicy);
+        group.MapPost("/stream", AskStreaming).RequireRateLimiting(RateLimitPolicy);
+
+        group.MapGet("/", ListConversations);
         group.MapGet("/{id:guid}", GetHistory);
         group.MapDelete("/{id:guid}", Delete);
 
         return app;
     }
 
-    /// <summary>Waits for the full answer, then returns it with token usage and timing.</summary>
+    /// <summary>Waits for the full answer, then returns it with token usage, timing and policy sources.</summary>
     private static async Task<Results<Ok<AskResponse>, ValidationProblem>> Ask(
         AskRequest request,
         IChatClient chatClient,
         ConversationStore store,
         CurrentUser user,
         TicketTools tools,
+        PolicyTools policies,
         IOptions<AssistantSettings> settings,
         CancellationToken cancellationToken)
     {
@@ -43,16 +50,18 @@ public static class ChatEndpoints
             return problem;
         }
 
-        var conversation = store.GetOrCreate(request.ConversationId, user.UserName, user.DescribeForPrompt());
+        var conversation = await store.GetOrCreateAsync(
+            request.ConversationId, user.UserName, user.DescribeForPrompt(), cancellationToken);
         var userMessage = new ChatMessage(ChatRole.User, request.Message);
         var prompt = conversation.BuildPrompt(userMessage);
 
         var stopwatch = Stopwatch.StartNew();
-        var response = await chatClient.GetResponseAsync(prompt, CreateOptions(settings.Value, tools), cancellationToken);
+        var response = await chatClient.GetResponseAsync(prompt, CreateOptions(settings.Value, tools, policies), cancellationToken);
         stopwatch.Stop();
 
         // response.Messages includes any tool calls and tool results, so the model remembers what it looked up.
         conversation.Commit(userMessage, response.Messages);
+        await store.SaveAsync(conversation, cancellationToken);
 
         return TypedResults.Ok(new AskResponse(
             conversation.Id,
@@ -60,20 +69,22 @@ public static class ChatEndpoints
             response.ModelId,
             response.Usage?.InputTokenCount,
             response.Usage?.OutputTokenCount,
-            (long)stopwatch.Elapsed.TotalMilliseconds));
+            (long)stopwatch.Elapsed.TotalMilliseconds,
+            policies.Sources));
     }
 
     /// <summary>
     /// Streams the answer as Server-Sent Events.
     /// Events: "tool" {name, arguments} when the model calls a C# tool, "token" {text} for each piece of the answer,
-    /// then "done" {conversationId, inputTokens, outputTokens}.
+    /// "sources" [...] with the policy passages used (if any), then "done" {conversationId, inputTokens, outputTokens}.
     /// </summary>
-    private static IResult AskStreaming(
+    private static async Task<IResult> AskStreaming(
         AskRequest request,
         IChatClient chatClient,
         ConversationStore store,
         CurrentUser user,
         TicketTools tools,
+        PolicyTools policies,
         IOptions<AssistantSettings> settings,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -83,18 +94,22 @@ public static class ChatEndpoints
             return problem;
         }
 
-        var conversation = store.GetOrCreate(request.ConversationId, user.UserName, user.DescribeForPrompt());
+        var conversation = await store.GetOrCreateAsync(
+            request.ConversationId, user.UserName, user.DescribeForPrompt(), cancellationToken);
         httpContext.Response.Headers["X-Conversation-Id"] = conversation.Id.ToString();
 
-        return TypedResults.ServerSentEvents(
-            StreamEvents(chatClient, conversation, request.Message, CreateOptions(settings.Value, tools), cancellationToken));
+        return TypedResults.ServerSentEvents(StreamEvents(
+            chatClient, store, conversation, request.Message,
+            CreateOptions(settings.Value, tools, policies), policies, cancellationToken));
     }
 
     private static async IAsyncEnumerable<SseItem<string>> StreamEvents(
         IChatClient chatClient,
+        ConversationStore store,
         Conversation conversation,
         string message,
         ChatOptions options,
+        PolicyTools policies,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var userMessage = new ChatMessage(ChatRole.User, message);
@@ -119,9 +134,16 @@ public static class ChatEndpoints
         }
 
         // Only reached if the stream completed. If the client disconnects, the token cancels
-        // and the half-finished exchange is never written to history.
+        // and the half-finished exchange is never saved.
         var response = updates.ToChatResponse();
         conversation.Commit(userMessage, response.Messages);
+        await store.SaveAsync(conversation, cancellationToken);
+
+        // The policy passages the model was given, so the UI can show them as citations.
+        if (policies.Sources.Count > 0)
+        {
+            yield return new SseItem<string>(JsonSerializer.Serialize(policies.Sources, Json), "sources");
+        }
 
         yield return new SseItem<string>(
             JsonSerializer.Serialize(new
@@ -133,29 +155,36 @@ public static class ChatEndpoints
             "done");
     }
 
-    private static Results<Ok<ConversationHistory>, NotFound> GetHistory(Guid id, ConversationStore store, CurrentUser user)
+    private static async Task<Ok<IReadOnlyList<ConversationSummary>>> ListConversations(
+        ConversationStore store, CurrentUser user, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await store.ListAsync(user.UserName, cancellationToken));
+
+    private static async Task<Results<Ok<ConversationHistory>, NotFound>> GetHistory(
+        Guid id, ConversationStore store, CurrentUser user, CancellationToken cancellationToken)
     {
-        if (!store.TryGet(id, user.UserName, out var conversation))
+        if (await store.GetAsync(id, user.UserName, user.DescribeForPrompt(), cancellationToken) is not { } conversation)
         {
             return TypedResults.NotFound();
         }
 
+        // Only what a person would see: questions and final answers, not tool calls or tool results.
         var messages = conversation.GetHistory()
-            .Where(m => !string.IsNullOrWhiteSpace(m.Text))
+            .Where(m => (m.Role == ChatRole.User || m.Role == ChatRole.Assistant) && !string.IsNullOrWhiteSpace(m.Text))
             .Select(m => new HistoryMessage(m.Role.Value, m.Text))
             .ToList();
 
         return TypedResults.Ok(new ConversationHistory(id, messages));
     }
 
-    private static Results<NoContent, NotFound> Delete(Guid id, ConversationStore store, CurrentUser user) =>
-        store.Remove(id, user.UserName) ? TypedResults.NoContent() : TypedResults.NotFound();
+    private static async Task<Results<NoContent, NotFound>> Delete(
+        Guid id, ConversationStore store, CurrentUser user, CancellationToken cancellationToken) =>
+        await store.RemoveAsync(id, user.UserName, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 
-    private static ChatOptions CreateOptions(AssistantSettings settings, TicketTools tools) => new()
+    private static ChatOptions CreateOptions(AssistantSettings settings, TicketTools tools, PolicyTools policies) => new()
     {
         Temperature = settings.Temperature,
         MaxOutputTokens = settings.MaxOutputTokens,
-        Tools = tools.AsAITools()
+        Tools = [.. tools.AsAITools(), policies.AsAITool()]
     };
 
     private static ValidationProblem? Validate(AskRequest request)

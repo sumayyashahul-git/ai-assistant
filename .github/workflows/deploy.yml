@@ -1,0 +1,31 @@
+name: deploy
+
+# Manual: GitHub → Actions → deploy → Run workflow.
+# Needs, in the repo's Settings → Secrets and variables → Actions:
+#   variable AZURE_WEBAPP_NAME             the App Service name
+#   secret   AZURE_WEBAPP_PUBLISH_PROFILE  App Service → Overview → Download publish profile (paste the file's contents)
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test AiAssistant.slnx -c Release
+
+      - name: Publish
+        run: dotnet publish src/AiAssistant.Api -c Release -o publish
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish
